@@ -14,6 +14,22 @@ their notes were not backfilled here rather than reconstructed after the fact.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-06
+
+### Changed
+
+- References to reusable workflows, container images, Renovate presets and the GitHub API name the renamed organisation `lufox-digital`.
+- The company name in licence files, copyright and SPDX lines, package metadata and the README is now Lufox Digital GmbH (formerly Netresearch DTT GmbH), with links to <https://www.lufox.de/>. Package names are unchanged, and the repository URLs in the plugin manifests and package metadata name the renamed organisation `lufox-digital`.
+- The Python scripts pass `uvx ty check` with zero diagnostics: `ty.toml`
+  adds the scripts directory as an import root for the sibling `_invocations`
+  module and names the tree-sitter packages as allowed unresolved imports. A
+  local pre-commit hook runs the same check.
+- `release-process.md` Phase 3 allows tagging the release PR's merge commit instead of `main`'s HEAD when every later commit on `main` is a bot-merged dependency update: the merge commit must be on `main`'s first-parent history, the release notes say the later commit is not in the release, and the pre-tag verification compares against the PR's `mergeCommit` oid. A human-authored change merged after the release PR still requires the `docs(changelog)` PR. `SKILL.md` step 6 and step 10 of `commands/release.md` point to it (#261)
+
+### Fixed
+
+- `release-notes-status.sh` compares a release's CI-appended blocks with the pipeline that built the newest releases on its line: the newest sibling by `published_at` that carries a CI block, plus every sibling sharing a CI heading with it. A heading only an earlier release pipeline wrote, such as GoReleaser's `Installation` on a line now built by `release-go-app.yml`, is no longer reported as `CI-APPENDED BLOCKS LOST` (#244)
+
 ## [1.7.0] - 2026-11-28
 
 ### Added
@@ -317,7 +333,8 @@ their notes were not backfilled here rather than reconstructed after the fact.
   ([#92](https://github.com/netresearch/github-release-skill/issues/92)).
 - The `netresearch/skill-repo-skill` pre-commit hook moves to v2.0.1.
 
-[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/netresearch/github-release-skill/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/netresearch/github-release-skill/compare/v1.6.3...v1.7.0
 [1.6.3]: https://github.com/netresearch/github-release-skill/compare/v1.6.2...v1.6.3
 [1.6.2]: https://github.com/netresearch/github-release-skill/compare/v1.6.1...v1.6.2
