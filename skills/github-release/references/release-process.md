@@ -82,8 +82,9 @@ grep -rln "on:" .github/workflows | xargs grep -ln "release:" ; grep -rn "gh rel
    downstream catches it: TER publishes, CI stays green, and docs.typo3.org
    serves the old version.
 7. When the release raises a dependency floor, grep every prose copy of the
-   old floor and update it too (`git grep -n '<package>' -- README.md
-   Documentation/`): composer.json and the changelog carry the new constraint,
+   old floor and update it too (`git grep -n '<package>' -- ':!*.lock'`
+   over the whole tree, since an installation guide can sit in docs/ or
+   Documentation/): composer.json and the changelog carry the new constraint,
    the README and the installation page do not follow by themselves. A major
    release also updates the "Supported Versions" table in SECURITY.md, where
    the repository keeps one: the new line supported, the previous line with
