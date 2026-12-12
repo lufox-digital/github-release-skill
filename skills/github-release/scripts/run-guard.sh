@@ -29,6 +29,13 @@
 # fallback decides every call.
 set -u
 
+# A hook starts in the session's working directory. When that directory has
+# been removed, uv refuses to start ("Current directory does not exist") and
+# the fallback below would block every git and gh call. The guards read only
+# the payload, so they run from / instead. dash's pwd prints nothing and still
+# exits 0 there, so the test is on what it prints.
+[ -n "$(pwd -P 2>/dev/null)" ] || cd /
+
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd) || exit 1
 name=${1:?usage: run-guard.sh <guard-script-name>}
 guard="$here/$name"
