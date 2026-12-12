@@ -141,6 +141,27 @@ else
   done
 fi
 
+# --- deleted working directory: the guard still decides ---------------------
+# A hook starts in the session's working directory. Once that directory is
+# removed (a worktree deleted while the session stood in it), uv refuses to
+# start, and the fallback blocked every git and gh call with a message about the
+# uv cache. The guards read only the payload, so they must still decide.
+# <hook-cmd> <expected-rc> <command>
+for c in "$REL_CMD|0|gh pr list" "$TAG_CMD|0|git status" "$REL_CMD|2|gh release delete v1.2.3"; do
+  IFS='|' read -r hook want command <<<"$c"
+  gone=$(mktemp -d "$SCRATCH/gone.XXXX")
+  payload=$(payload_for "$command")
+  stderr=$(cd "$gone" && rmdir "$gone" &&
+    printf '%s' "$payload" | CLAUDE_PLUGIN_ROOT="$ROOT" TMPDIR="$WARM_TMP" sh -c "$hook" 2>&1 >/dev/null)
+  got=$?
+  if [[ "$got" == "$want" && "$stderr" != *"cannot run"* ]]; then
+    printf 'ok   - [gone-cwd] %s\n' "$command"
+  else
+    printf 'FAIL - [gone-cwd] %s: rc %s (want %s, from the guard), stderr: %s\n' "$command" "$got" "$want" "$stderr"
+    fail=1
+  fi
+done
+
 # --- unreachable index: the call is decided inside the hook timeout ---------
 # uv waits about 49 s for a blackholed index on its own; hooks.json allows 10.
 d=$(mktemp -d "$SCRATCH/blackhole.XXXX")

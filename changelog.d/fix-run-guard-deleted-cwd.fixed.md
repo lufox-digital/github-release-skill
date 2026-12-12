@@ -1,0 +1,1 @@
+- The guard launcher `run-guard.sh` no longer blocks every `git` and `gh` call when the session's working directory has been deleted, for example after removing the worktree the session stood in. uv refuses to start in a missing directory, so the launcher fell back to its no-dependencies mode and reported a missing uv cache; it now starts the guards from `/` in that case.
