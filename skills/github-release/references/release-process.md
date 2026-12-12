@@ -85,8 +85,9 @@ grep -rln "on:" .github/workflows | xargs grep -ln "release:" ; grep -rn "gh rel
    old floor and update it too (`git grep -n '<package>' -- README.md
    Documentation/`): composer.json and the changelog carry the new constraint,
    the README and the installation page do not follow by themselves. A major
-   release also updates the "Supported Versions" table in SECURITY.md: the new
-   line supported, the previous line with its end of support. In
+   release also updates the "Supported Versions" table in SECURITY.md, where
+   the repository keeps one: the new line supported, the previous line with
+   its end of support. In
    lufox-digital/t3x-nr-passkeys-fe 3.0.0 (lufox-digital/t3x-nr-passkeys-fe#154)
    a unit test caught the SECURITY.md table, and a reviewer bot caught README
    and installation page still naming the old floor.
