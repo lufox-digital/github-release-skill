@@ -16,4 +16,6 @@
 #   - .github/dependabot.yml  (when the repo has npm fixtures/devcontainers
 #     beyond the guaranteed github-actions + composer ecosystems)
 template: skill
-intentional-drift: []
+intentional-drift:
+  - path: .github/workflows/tests.yml
+    reason: script-tests.yml already runs skills/github-release/scripts/tests/*.test.sh
