@@ -223,8 +223,7 @@ git log --format='%H %an %s' "$RELEASE_MERGE"..origin/main  # every commit in th
   (`gh pr list --state merged --search <sha> --json number,author,title`):
   `author` is the account that opened it. A human-authored change merged after
   the release PR still requires the `docs(changelog)` PR, and the tag then goes
-  on main's HEAD, unless the release approval covers named changes only (next
-  exception).
+  on main's HEAD.
 - The release notes say that the later commit is not in this release: in the
   Phase 5 narrative, or, in a skill repository that keeps the generated body, as
   one line above the generated list. The next release's range starts at this
@@ -250,6 +249,35 @@ netresearch/ldap-selfservice-password-changer#743, because Renovate had merged
 netresearch/ldap-selfservice-password-changer#742 (`golang.org/x/net` 0.63.0)
 after it.
 
+**Exception: the approval names changes, and unapproved work followed them.**
+This applies to a repository whose release workflow takes the version from the
+tag, with no version file and no release PR, so nothing has to merge for the
+release. An owner may approve a release for a named change ("release the density
+fix"). When human-authored work that the approval does not cover merged on main
+after that change, tag the merge commit of the approved PR instead of main's
+HEAD, so that the release holds exactly what was approved. Ask the owner again
+instead when a later commit is a fix the approved change needs.
+
+```bash
+RELEASE_MERGE=$(gh pr view <approved PR number> --json mergeCommit --jq .mergeCommit.oid)
+git fetch origin main
+git merge-base --is-ancestor "$RELEASE_MERGE" origin/main \
+  && git log --first-parent --format=%H origin/main | grep -x "$RELEASE_MERGE" >/dev/null \
+  || { echo "ABORT: approved merge commit is not on main's first-parent history"; exit 1; }
+git log --first-parent --format='%H %an %s' "$RELEASE_MERGE"..origin/main  # the commits that stay out
+```
+
+Step 3, its resolve check and the CHANGELOG range then change as in the
+dependency-bot exception: tag with `"$RELEASE_MERGE"` as the last argument, and
+take `PREVIOUS_TAG` from `"$RELEASE_MERGE^"`. The reconcile in the other
+direction below also ends at `$RELEASE_MERGE` instead of `HEAD`. The release
+notes name the commits that stay out, as the dependency-bot exception requires
+(Phase 5 narrative, or one line above the generated list), and so does the
+report to the owner. Observed on lufox-digital/timetracker v7.0.4 (2026-12-15):
+the approval named lufox-digital/timetracker#1190, and
+lufox-digital/timetracker#1192 and lufox-digital/timetracker#1193 (a new
+console command) merged after it overnight.
+
 **Reconcile the other direction too: an entry can be present and false.** An
 `[Unreleased]` entry describes the state its PR left behind, and a later PR in
 the same range can change that file, setting or constraint again. Both entries
@@ -272,24 +300,10 @@ Extension Manager or TER install accepts nr_vault 0.16" was overtaken by a PR
 merged after the release branch was cut that requires nr-vault 1.1. Neither the
 missing-entry diff above nor any CI check flags such an entry.
 
-**Exception: the release approval covers named changes, and unapproved human
-changes followed them.** In a repository without a release PR, where CI builds
-and publishes on the tag push, an owner may approve a release for a named
-change ("release the density fix"). When main has moved past that change with
-human-authored work the approval does not cover, tag the merge commit of the
-approved PR instead of main's HEAD, so that the release holds exactly what was
-approved. Run the first-parent check above with `RELEASE_MERGE` set to that
-merge commit, write the release notes from the range that ends there, and name
-the later commits in the release report so the owner sees what stays out. Ask
-again instead when a later commit is a fix the approved change needs.
-Observed on lufox-digital/timetracker v7.0.4 (2026-12-15): the approval named
-lufox-digital/timetracker#1190, and lufox-digital/timetracker#1192 and
-lufox-digital/timetracker#1193 (a new console command) merged after it overnight.
-
 The tag MUST be:
 - **Annotated** (`-a` or `-s`), never lightweight
 - **Signed** (`-s` for GPG/SSH signing) — required for SLSA L1+
-- **On `main`'s HEAD after the PR merges** — not on the `release/vX.Y.Z` branch tip, not on an older commit, proven by the pre-tag verification above. The exceptions are the release PR's merge commit when only bot dependency updates followed it, and the merge commit of the approved change when the approval covers named changes only (see above)
+- **On `main`'s HEAD after the PR merges** — not on the `release/vX.Y.Z` branch tip, not on an older commit, proven by the pre-tag verification above. The exceptions are the release PR's merge commit when only bot dependency updates followed it, and the merge commit of the approved PR when the approval names changes and unapproved work followed them (see above)
 
 **Why `main`'s post-merge HEAD and not the release branch tip:** depending on the project's merge strategy, `main`'s HEAD after merge is one of:
 
