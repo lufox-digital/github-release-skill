@@ -249,32 +249,28 @@ netresearch/ldap-selfservice-password-changer#743, because Renovate had merged
 netresearch/ldap-selfservice-password-changer#742 (`golang.org/x/net` 0.63.0)
 after it.
 
-**Exception: the approval names changes, and unapproved work followed them.**
-This applies to a repository whose release workflow takes the version from the
-tag, with no version file and no release PR, so nothing has to merge for the
-release. An owner may approve a release for a named change ("release the density
-fix"). When human-authored work that the approval does not cover merged on main
-after that change, tag the merge commit of the approved PR instead of main's
-HEAD, so that the release holds exactly what was approved. Ask the owner again
-instead when a later commit is a fix the approved change needs.
+**Exception: the owner approved a release of named changes, and main holds work
+the approval does not cover.** This applies to a repository that takes the
+version from the tag, with no version file and no release PR. Tagging main's
+HEAD would ship work nobody approved. Before tagging, list every commit the
+release would ship, and show the list to the owner together with the commit you
+propose to tag:
 
 ```bash
-RELEASE_MERGE=$(gh pr view <approved PR number> --json mergeCommit --jq .mergeCommit.oid)
 git fetch origin main
-git merge-base --is-ancestor "$RELEASE_MERGE" origin/main \
-  && git log --first-parent --format=%H origin/main | grep -x "$RELEASE_MERGE" >/dev/null \
-  || { echo "ABORT: approved merge commit is not on main's first-parent history"; exit 1; }
-git log --first-parent --format='%H %an %s' "$RELEASE_MERGE"..origin/main  # the commits that stay out
+PREVIOUS_TAG=$(git describe --tags --abbrev=0 origin/main)
+git log --first-parent --format='%H %an %s' "$PREVIOUS_TAG"..origin/main
 ```
 
-Step 3, its resolve check and the CHANGELOG range then change as in the
-dependency-bot exception: tag with `"$RELEASE_MERGE"` as the last argument, and
-take `PREVIOUS_TAG` from `"$RELEASE_MERGE^"`. The reconcile in the other
-direction below also ends at `$RELEASE_MERGE` instead of `HEAD`. The release
-notes name the commits that stay out, as the dependency-bot exception requires
-(Phase 5 narrative, or one line above the generated list), and so does the
-report to the owner. Observed on lufox-digital/timetracker v7.0.4 (2026-12-15):
-the approval named lufox-digital/timetracker#1190, and
+Tag the commit the owner confirms, never one you chose alone. In one shell, set
+`RELEASE_MERGE` to that commit's full SHA, then run the first-parent check, the
+tag command, the resolve check and both CHANGELOG reconcile ranges as in the
+dependency-bot exception, each with `PREVIOUS_TAG` taken from `"$RELEASE_MERGE^"`.
+A gap the reconcile finds goes into the release notes, not into a
+`docs(changelog)` PR, because that PR would merge after the tagged commit. The
+release notes name the commits that stay out (Phase 5 narrative, or one line
+above the generated list). Observed on lufox-digital/timetracker v7.0.4
+(2026-12-15): the approval named lufox-digital/timetracker#1190, and
 lufox-digital/timetracker#1192 and lufox-digital/timetracker#1193 (a new
 console command) merged after it overnight.
 
@@ -303,7 +299,7 @@ missing-entry diff above nor any CI check flags such an entry.
 The tag MUST be:
 - **Annotated** (`-a` or `-s`), never lightweight
 - **Signed** (`-s` for GPG/SSH signing) — required for SLSA L1+
-- **On `main`'s HEAD after the PR merges** — not on the `release/vX.Y.Z` branch tip, not on an older commit, proven by the pre-tag verification above. The exceptions are the release PR's merge commit when only bot dependency updates followed it, and the merge commit of the approved PR when the approval names changes and unapproved work followed them (see above)
+- **On `main`'s HEAD after the PR merges** — not on the `release/vX.Y.Z` branch tip, not on an older commit, proven by the pre-tag verification above. The exceptions are the release PR's merge commit when only bot dependency updates followed it, and the commit the owner confirms when main holds work the release approval does not cover (see above)
 
 **Why `main`'s post-merge HEAD and not the release branch tip:** depending on the project's merge strategy, `main`'s HEAD after merge is one of:
 
