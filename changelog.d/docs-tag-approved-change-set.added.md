@@ -1,0 +1,1 @@
+- Phase 3 names a second exception to tagging main's HEAD: when a release approval covers named changes and unapproved human changes merged after them, tag the merge commit of the approved change and name the later commits in the release report.

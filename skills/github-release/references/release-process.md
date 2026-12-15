@@ -223,7 +223,8 @@ git log --format='%H %an %s' "$RELEASE_MERGE"..origin/main  # every commit in th
   (`gh pr list --state merged --search <sha> --json number,author,title`):
   `author` is the account that opened it. A human-authored change merged after
   the release PR still requires the `docs(changelog)` PR, and the tag then goes
-  on main's HEAD.
+  on main's HEAD, unless the release approval covers named changes only (next
+  exception).
 - The release notes say that the later commit is not in this release: in the
   Phase 5 narrative, or, in a skill repository that keeps the generated body, as
   one line above the generated list. The next release's range starts at this
@@ -271,10 +272,24 @@ Extension Manager or TER install accepts nr_vault 0.16" was overtaken by a PR
 merged after the release branch was cut that requires nr-vault 1.1. Neither the
 missing-entry diff above nor any CI check flags such an entry.
 
+**Exception: the release approval covers named changes, and unapproved human
+changes followed them.** In a repository without a release PR, where CI builds
+and publishes on the tag push, an owner may approve a release for a named
+change ("release the density fix"). When main has moved past that change with
+human-authored work the approval does not cover, tag the merge commit of the
+approved PR instead of main's HEAD, so that the release holds exactly what was
+approved. Run the first-parent check above with `RELEASE_MERGE` set to that
+merge commit, write the release notes from the range that ends there, and name
+the later commits in the release report so the owner sees what stays out. Ask
+again instead when a later commit is a fix the approved change needs.
+Observed on lufox-digital/timetracker v7.0.4 (2026-12-15): the approval named
+lufox-digital/timetracker#1190, and lufox-digital/timetracker#1192 and
+lufox-digital/timetracker#1193 (a new console command) merged after it overnight.
+
 The tag MUST be:
 - **Annotated** (`-a` or `-s`), never lightweight
 - **Signed** (`-s` for GPG/SSH signing) — required for SLSA L1+
-- **On `main`'s HEAD after the PR merges** — not on the `release/vX.Y.Z` branch tip, not on an older commit, proven by the pre-tag verification above. The one exception is the release PR's merge commit when only bot dependency updates followed it (see above)
+- **On `main`'s HEAD after the PR merges** — not on the `release/vX.Y.Z` branch tip, not on an older commit, proven by the pre-tag verification above. The exceptions are the release PR's merge commit when only bot dependency updates followed it, and the merge commit of the approved change when the approval covers named changes only (see above)
 
 **Why `main`'s post-merge HEAD and not the release branch tip:** depending on the project's merge strategy, `main`'s HEAD after merge is one of:
 
