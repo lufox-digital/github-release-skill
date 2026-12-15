@@ -264,8 +264,11 @@ git log --first-parent --format='%H %an %s' "$PREVIOUS_TAG"..origin/main
 
 Tag the commit the owner confirms, never one you chose alone. In one shell, set
 `RELEASE_MERGE` to that commit's full SHA, then run the first-parent check, the
-tag command, the resolve check and both CHANGELOG reconcile ranges as in the
-dependency-bot exception, each with `PREVIOUS_TAG` taken from `"$RELEASE_MERGE^"`.
+tag command and the resolve check as in the dependency-bot exception. Run both
+CHANGELOG reconcile ranges (the missing-entry list above and the "other
+direction" list below) from
+`PREVIOUS_TAG=$(git describe --tags --abbrev=0 "$RELEASE_MERGE^")` to
+`$RELEASE_MERGE` instead of `HEAD`.
 A gap the reconcile finds goes into the release notes, not into a
 `docs(changelog)` PR, because that PR would merge after the tagged commit. The
 release notes name the commits that stay out (Phase 5 narrative, or one line
