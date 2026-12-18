@@ -55,11 +55,36 @@ g -C "$d/spaced" remote add first "$d/empty.git"
 g -C "$d/spaced" remote add second "$d/empty.git"
 g -C "$d/spaced" remote add "first"$'\u00a0'"second" "$d/origin.git"
 g -C "$d/spaced" tag -a v1.0.0 -m v1.0.0
+# rewrite: origin is an alias that "insteadOf" resolves to the repository
+# holding v1.0.0, and a second rule would turn that path into an empty
+# repository: git applies one rewrite, so origin holds v1.0.0.
+g init -q "$d/rewrite"
+g -C "$d/rewrite" commit -q --allow-empty -m init
+g -C "$d/rewrite" remote add origin alias:repo
+g -C "$d/rewrite" config url."$d/origin.git".insteadOf alias:repo
+g -C "$d/rewrite" config url."$d/empty.git".insteadOf "$d/origin.git"
+g -C "$d/rewrite" tag -a v1.0.0 -m v1.0.0
+# pushrewrite: a pushInsteadOf rule, which only push applies.
+g init -q "$d/pushrewrite"
+g -C "$d/pushrewrite" commit -q --allow-empty -m init
+g -C "$d/pushrewrite" remote add origin "$d/empty.git"
+g -C "$d/pushrewrite" config url."$d/origin.git".pushInsteadOf "$d/empty.git"
+g -C "$d/pushrewrite" tag -a v1.0.1 -m v1.0.1
+# linesep: a remote whose path holds U+2028.
+mkdir "$d/line"$'\u2028'"sep"
+g init -q --bare "$d/line"$'\u2028'"sep/held.git"
+g init -q "$d/linesep"
+g -C "$d/linesep" commit -q --allow-empty -m init
+g -C "$d/linesep" remote add origin "$d/line"$'\u2028'"sep/held.git"
+g -C "$d/linesep" tag -a v1.0.0 -m v1.0.0
+g -C "$d/linesep" push -q origin v1.0.0
 # alone: no remote at all.
 g init -q "$d/alone"
 g -C "$d/alone" commit -q --allow-empty -m init
 g -C "$d/alone" tag -a v1.0.1 -m v1.0.1
 set +e
+
+delete_unpushed='git tag -d v1.0.1'
 
 check() { # <expected-rc> <description> <cwd or empty> <command>
   local want="$1" desc="$2" cwd="$3" command="$4" payload got
@@ -79,17 +104,20 @@ print(json.dumps(p))')
   fi
 }
 
-check 0 'deleting a tag no remote holds' "$d/work" 'git tag -d v1.0.1'
+check 0 'deleting a tag no remote holds' "$d/work" "$delete_unpushed"
 check 0 'the same through --delete' "$d/work" 'git tag --delete v1.0.1'
 check 0 'the same through git -C from another directory' "$d" 'git -C work tag -d v1.0.1'
-check 0 'a repository without any remote' "$d/alone" 'git tag -d v1.0.1'
+check 0 'a repository without any remote' "$d/alone" "$delete_unpushed"
 check 2 'deleting a tag the remote holds' "$d/work" 'git tag -d v1.0.0'
 check 2 'refs/tags/ spelling of a pushed tag' "$d/work" 'git tag -d refs/tags/v1.0.0'
 check 2 'one pushed tag among unpushed ones' "$d/work" 'git tag -d v1.0.1 v1.0.0'
-check 2 'a remote that cannot be read' "$d/broken" 'git tag -d v1.0.1'
-check 2 'no working directory in the payload' '' 'git tag -d v1.0.1'
+check 2 'a remote that cannot be read' "$d/broken" "$delete_unpushed"
+check 2 'no working directory in the payload' '' "$delete_unpushed"
 check 2 'the push URL holds the tag' "$d/pushurl" 'git tag -d v1.0.0'
 check 2 'a remote name with a no-break space' "$d/spaced" 'git tag -d v1.0.0'
+check 2 'an insteadOf alias that resolves to the remote holding the tag' "$d/rewrite" 'git tag -d v1.0.0'
+check 2 'a pushInsteadOf rule' "$d/pushrewrite" "$delete_unpushed"
+check 2 'a remote path with U+2028 that holds the tag' "$d/linesep" 'git tag -d v1.0.0'
 check 2 'a no-break space after the last name' "$d/work" "git tag -d v1.0.1"$'\u00a0'
 check 0 'a trailing newline' "$d/work" "git tag -d v1.0.1"$'\n'
 # These three start in "alone", whose missing remote would allow anything: only
