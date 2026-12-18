@@ -90,6 +90,8 @@ check 2 'a remote that cannot be read' "$d/broken" 'git tag -d v1.0.1'
 check 2 'no working directory in the payload' '' 'git tag -d v1.0.1'
 check 2 'the push URL holds the tag' "$d/pushurl" 'git tag -d v1.0.0'
 check 2 'a remote name with a no-break space' "$d/spaced" 'git tag -d v1.0.0'
+check 2 'a no-break space after the last name' "$d/work" "git tag -d v1.0.1"$'\u00a0'
+check 0 'a trailing newline' "$d/work" "git tag -d v1.0.1"$'\n'
 # These three start in "alone", whose missing remote would allow anything: only
 # the repository check itself keeps them blocked.
 check 2 'a cd moves the repository the payload names' "$d/alone" 'cd ../work && git tag -d v1.0.0'

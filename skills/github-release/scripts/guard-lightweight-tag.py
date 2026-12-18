@@ -311,10 +311,13 @@ def _judge_tag_args(args: str):
 # get every spelling right ("c""d", "$TAG" next to a literal, v1.0.{0,1},
 # "git push … && git tag -d …"); one that accepts only this shape does not.
 _PLAIN_WORD = r"[A-Za-z0-9._/+-]+"
-# Blanks only, no newline: bash ends a command at a newline.
+# ASCII blanks only, so a no-break space attached to a name is not taken for
+# a separator; no newline between words, since bash ends a command there.
 _PLAIN_DELETION = re.compile(
     r"[ \t]*git(?:[ \t]+-C[ \t]+(?P<dir>" + _PLAIN_WORD + r"))?"
-    r"[ \t]+tag[ \t]+(?:-d|--delete)(?P<names>(?:[ \t]+" + _PLAIN_WORD + r")+)\s*"
+    r"[ \t]+tag[ \t]+(?:-d|--delete)(?P<names>(?:[ \t]+"
+    + _PLAIN_WORD
+    + r")+)[ \t\r\n]*"
 )
 # Both remote reads have to fit, together, in the hook's 10 s timeout
 # (hooks/hooks.json); past this budget the deletion stays blocked.
