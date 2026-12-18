@@ -349,10 +349,10 @@ def _deletion_is_unpublished(command: str, cwd) -> bool:
     redone before the push. The guard used to refuse it like the deletion of
     a published tag (2026-12-18: a tag carrying the wrong tagger address had
     to be pushed as it was). It is allowed only for the call shape
-    _PLAIN_DELETION accepts, and only when every remote of the repository
-    answers "git ls-remote --tags" without any of the named tags. A remote
-    that cannot be read, a remote name that reads as an option, or a working
-    directory that is not given keeps it blocked.
+    _PLAIN_DELETION accepts, and only when every fetch and push URL of every
+    remote of the repository answers "git ls-remote --tags" without any of the
+    named tags. A URL that cannot be read, a remote name or URL that reads as
+    an option, or a working directory that is not given keeps it blocked.
     """
     if not cwd or not os.path.isdir(cwd):
         return False
@@ -370,11 +370,23 @@ def _deletion_is_unpublished(command: str, cwd) -> bool:
     remotes = _git(directory, ["remote"], deadline)
     if remotes is None:
         return False
-    for remote in remotes.split():
+    # One name per line: a remote name may contain other whitespace (U+00A0).
+    urls = []
+    for remote in remotes.splitlines():
         # A name git would read as an option (--upload-pack=...) is not asked.
         if remote.startswith("-"):
             return False
-        listed = _git(directory, ["ls-remote", "--tags", remote, *refs], deadline)
+        # Every place the tag can have gone: the fetch URLs and, where they
+        # differ, the push URLs ("git remote get-url" applies insteadOf).
+        for which in (["--all"], ["--push", "--all"]):
+            listed = _git(directory, ["remote", "get-url", *which, remote], deadline)
+            if listed is None:
+                return False
+            urls.extend(u for u in listed.splitlines() if u not in urls)
+    for url in urls:
+        if url.startswith("-"):
+            return False
+        listed = _git(directory, ["ls-remote", "--tags", url, *refs], deadline)
         if listed is None or listed.strip():
             return False
     return True

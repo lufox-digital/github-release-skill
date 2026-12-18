@@ -39,6 +39,22 @@ g -C "$d/broken" commit -q --allow-empty -m init
 g -C "$d/broken" remote add origin "$d/origin.git"
 g -C "$d/broken" remote add gone "$d/does-not-exist.git"
 g -C "$d/broken" tag -a v1.0.1 -m v1.0.1
+# pushurl: origin fetches from an empty repository but pushes to the one
+# that holds v1.0.0.
+g init -q --bare "$d/empty.git"
+g init -q "$d/pushurl"
+g -C "$d/pushurl" commit -q --allow-empty -m init
+g -C "$d/pushurl" remote add origin "$d/empty.git"
+g -C "$d/pushurl" remote set-url --push origin "$d/origin.git"
+g -C "$d/pushurl" tag -a v1.0.0 -m v1.0.0
+# spaced: remotes "first", "second" and "first<U+00A0>second"; only the
+# last one holds v1.0.0.
+g init -q "$d/spaced"
+g -C "$d/spaced" commit -q --allow-empty -m init
+g -C "$d/spaced" remote add first "$d/empty.git"
+g -C "$d/spaced" remote add second "$d/empty.git"
+g -C "$d/spaced" remote add "first"$'\u00a0'"second" "$d/origin.git"
+g -C "$d/spaced" tag -a v1.0.0 -m v1.0.0
 # alone: no remote at all.
 g init -q "$d/alone"
 g -C "$d/alone" commit -q --allow-empty -m init
@@ -72,6 +88,8 @@ check 2 'refs/tags/ spelling of a pushed tag' "$d/work" 'git tag -d refs/tags/v1
 check 2 'one pushed tag among unpushed ones' "$d/work" 'git tag -d v1.0.1 v1.0.0'
 check 2 'a remote that cannot be read' "$d/broken" 'git tag -d v1.0.1'
 check 2 'no working directory in the payload' '' 'git tag -d v1.0.1'
+check 2 'the push URL holds the tag' "$d/pushurl" 'git tag -d v1.0.0'
+check 2 'a remote name with a no-break space' "$d/spaced" 'git tag -d v1.0.0'
 # These three start in "alone", whose missing remote would allow anything: only
 # the repository check itself keeps them blocked.
 check 2 'a cd moves the repository the payload names' "$d/alone" 'cd ../work && git tag -d v1.0.0'
