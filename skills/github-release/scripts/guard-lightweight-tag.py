@@ -11,7 +11,9 @@ PreToolUse hook that blocks dangerous git tag operations.
 
 Blocks:
   - Lightweight version tags (git tag v* without -s or -a)
-  - Version tag deletion (git tag -d v*)
+  - Version tag deletion (git tag -d v*) unless every remote of the
+    repository answers that it does not hold the tag (see
+    _deletion_is_unpublished)
   - Remote version tag deletion (git push --delete/-d origin v*, tags/v* or
     refs/tags/v*, and git push origin :v* or :refs/tags/v*)
   - Force-pushing tags (git push -f with tag refs)
@@ -37,9 +39,12 @@ Exit codes:
 """
 
 import json
+import os
 import re
 import shlex
+import subprocess
 import sys
+import time
 
 # Both guards share one invocation parser; sys.path[0] is this directory when
 # the hook is run as a script, so the sibling module resolves.
@@ -75,6 +80,18 @@ def parse_command(input_data: str) -> str:
     if isinstance(tool_input, dict) and tool_input.get("command"):
         return tool_input["command"]
     return data.get("command", "")
+
+
+def parse_cwd(input_data: str):
+    """The working directory the Bash call runs in, from the hook payload."""
+    try:
+        data = json.loads(input_data)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    cwd = data.get("cwd")
+    return cwd if isinstance(cwd, str) and cwd else None
 
 
 def block(reason: str, suggestion: str) -> None:
@@ -286,7 +303,114 @@ def _judge_tag_args(args: str):
     return None
 
 
-def check_tag_invocation(segment: str) -> None:
+# Anything that moves the repository a later "git" works on, so the payload's
+# cwd would no longer name it. Its presence anywhere in the call keeps the
+# deletion blocked instead of asking the wrong repository.
+_REPO_MOVERS = re.compile(
+    r"(?:^|[\s;&|(`])(?:cd|pushd|popd)(?=[\s;&|)]|$)"
+    r"|\bGIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE)="
+)
+# git's own options before the subcommand that change which repository it
+# opens. -C is followed; these are not, so they keep the deletion blocked.
+_GIT_REPO_OPTIONS = ("--git-dir", "--work-tree", "--namespace", "--bare")
+# Both remote reads have to fit, together, in the hook's 10 s timeout
+# (hooks/hooks.json); past this budget the deletion stays blocked.
+_REMOTE_BUDGET_SECONDS = 7.0
+
+
+def _git_dir_and_tag_words(segment: str, cwd: str):
+    """The directory "git" runs in and the words after "tag", or None.
+
+    Returns None whenever the reading is not certain: a word shlex cannot
+    split, a repository option other than -C, or no "tag" subcommand.
+    """
+    try:
+        words = shlex.split(segment)
+    except ValueError:
+        return None
+    i = 0
+    while i < len(words) and os.path.basename(words[i]) != "git":
+        i += 1
+    i += 1
+    directory = cwd
+    while i < len(words) and words[i] != "tag":
+        word = words[i]
+        if word == "-C" and i + 1 < len(words):
+            directory = os.path.join(directory, words[i + 1])
+            i += 2
+            continue
+        if word == "-c" and i + 1 < len(words):
+            i += 2
+            continue
+        if word.startswith(_GIT_REPO_OPTIONS) or not word.startswith("-"):
+            return None
+        i += 1
+    if i >= len(words):
+        return None
+    return directory, words[i + 1 :]
+
+
+def _git(directory: str, args: list, deadline: float):
+    """Run git without a prompt; return its stdout, or None on any failure."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return None
+    try:
+        result = subprocess.run(
+            ["git", "-C", directory, *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=remaining,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def _deletion_is_unpublished(segment: str, command: str, cwd) -> bool:
+    """Whether "git tag -d" removes version tags that no remote holds.
+
+    Deleting a tag that was never pushed changes nothing anyone else can see,
+    and it is how a wrong tag (a wrong tagger identity, a wrong commit) is
+    redone before the push. The guard used to refuse it like the deletion of
+    a published tag (2026-12-18: a tag carrying the wrong tagger address had
+    to be pushed as it was). It is allowed only when every remote of the
+    repository answers "git ls-remote --tags" without the tag;
+    a remote that cannot be read, a directory that cannot be determined, or a
+    tag name the shell would still expand keeps it blocked.
+    """
+    if not cwd or not os.path.isdir(cwd) or _REPO_MOVERS.search(command):
+        return False
+    parsed = _git_dir_and_tag_words(segment, cwd)
+    if parsed is None:
+        return False
+    directory, tag_words = parsed
+    _, names = _scan_tag_words(tag_words)
+    versions = [name for name in names if _is_version_name(name)]
+    if not versions or any(re.search(r"[$`*?\[]", name) for name in versions):
+        return False
+    refs = [
+        name if name.startswith("refs/tags/") else "refs/tags/" + name
+        for name in versions
+    ]
+    deadline = time.monotonic() + _REMOTE_BUDGET_SECONDS
+    remotes = _git(directory, ["remote"], deadline)
+    if remotes is None:
+        return False
+    for remote in remotes.split():
+        # A name git would read as an option (--upload-pack=...) is not asked.
+        if remote.startswith("-"):
+            return False
+        listed = _git(directory, ["ls-remote", "--tags", remote, *refs], deadline)
+        if listed is None or listed.strip():
+            return False
+    return True
+
+
+def check_tag_invocation(segment: str, command: str = "", cwd=None) -> None:
     """Block dangerous "git tag" forms in a single invocation.
 
     The arguments are judged twice, with and without a trailing shell comment
@@ -311,12 +435,18 @@ def check_tag_invocation(segment: str) -> None:
     tag_args = tag_match.group(1).strip()
     verdict = _judge_tag_args(_without_comment(tag_args)) or _judge_tag_args(tag_args)
 
-    if verdict == "delete":
+    if verdict == "delete" and not _deletion_is_unpublished(
+        segment, command or segment, cwd
+    ):
         block(
             "Deleting a version tag is dangerous. Tags are immutable "
-            "references that downstream consumers and CI pipelines depend on.",
+            "references that downstream consumers and CI pipelines depend on. "
+            "A remote of this repository holds the tag, or that could not be "
+            "checked.",
             "If the tag points to a bad commit, create a new patch "
-            "release (vX.Y.Z+1) instead of deleting the existing tag.",
+            "release (vX.Y.Z+1) instead of deleting the existing tag. A tag "
+            "that no remote holds may be deleted with 'git -C <repo> tag -d "
+            "vX.Y.Z' once every remote answers 'git ls-remote --tags'.",
         )
     if verdict == "lightweight":
         block(
@@ -403,7 +533,7 @@ def check_push_invocation(segment: str) -> None:
                 )
 
 
-def check_command(command: str) -> None:
+def check_command(command: str, cwd=None) -> None:
     """Check every invocation in the command and block dangerous tag operations.
 
     Each invocation is judged on its own arguments. Checking only the first
@@ -412,7 +542,7 @@ def check_command(command: str) -> None:
     force-push in the same command was never seen.
     """
     for segment in split_invocations(command):
-        check_tag_invocation(segment)
+        check_tag_invocation(segment, command, cwd)
         check_push_invocation(segment)
 
 
@@ -429,7 +559,7 @@ def main() -> None:
     # No text pre-check: the shell runs git for gi$'t', g""it and g\it, none of
     # which contains "git", and parsing every call costs well under a millisecond.
 
-    check_command(command)
+    check_command(command, parse_cwd(input_data))
     # If we get here, the command is allowed.
     sys.exit(0)
 

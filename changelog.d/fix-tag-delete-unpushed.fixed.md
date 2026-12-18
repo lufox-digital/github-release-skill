@@ -1,0 +1,1 @@
+- The tag guard lets `git tag -d vX.Y.Z` through when no remote of the repository holds the tag, so a tag with a wrong tagger or commit can be redone before the push. A tag a remote holds, a remote that cannot be read, or a call that moves the repository (`cd`, `GIT_DIR`, `--git-dir`) stays blocked.
