@@ -344,29 +344,56 @@ def _git(directory: str, args: list, deadline: float):
     return result.stdout if result.returncode == 0 else None
 
 
-def _remote_urls(directory: str, deadline: float):
-    """Every fetch and push URL of every remote, or None when one is unreadable.
+# A remote name the guard will read: anything else (U+00A0, U+2028, a
+# newline) could be split or joined differently than git does.
+_SAFE_REMOTE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 
-    A push URL that differs from the fetch URL is where "git push" put the
-    tag, so both count ("git remote get-url" applies insteadOf). A remote
-    name or URL that git would read as an option (--upload-pack=...) also
-    gives None.
+
+def _config_values(config: str):
+    """The entries of "git config -l -z" by key, or None for a pushInsteadOf."""
+    values = {}
+    for entry in config.split("\0"):
+        key, _, value = entry.partition("\n")
+        lowered = key.lower()
+        if lowered.startswith("url.") and lowered.endswith(".pushinsteadof"):
+            return None
+        values.setdefault(key, []).append(value)
+    return values
+
+
+def _remote_urls(directory: str, deadline: float):
+    """Every fetch and push URL of every remote, or None when unsure.
+
+    The URLs come from "git config -l -z", which separates entries with NUL
+    and so cannot be misread, includes and "-c" settings applied. They are
+    the configured URLs, not rewritten: "git ls-remote" applies "insteadOf"
+    to them once, as fetch and push do ("git remote get-url" would rewrite
+    them already, and ls-remote then a second time). A push URL that
+    differs from the fetch URL is where "git push" put the tag, so both
+    count. A "pushInsteadOf" rule gives None, since only push applies it.
+    So do a remote without a URL, a remote name outside _SAFE_REMOTE_NAME,
+    and a URL that git would read as an option (--upload-pack=...).
     """
     remotes = _git(directory, ["remote"], deadline)
-    if remotes is None:
+    config = _git(directory, ["config", "-l", "-z"], deadline)
+    if remotes is None or config is None:
+        return None
+    names = [name for name in remotes.split("\n") if name]
+    if not all(_SAFE_REMOTE_NAME.fullmatch(name) for name in names):
+        return None
+    values = _config_values(config)
+    if values is None:
         return None
     urls = []
-    # One name per line: a remote name may contain other whitespace (U+00A0).
-    for remote in remotes.splitlines():
-        if remote.startswith("-"):
+    for name in names:
+        fetch = values.get(f"remote.{name}.url", [])
+        if not fetch:
             return None
-        for which in (["--all"], ["--push", "--all"]):
-            listed = _git(directory, ["remote", "get-url", *which, remote], deadline)
-            if listed is None:
+        for url in fetch + values.get(f"remote.{name}.pushurl", []):
+            if url.startswith("-"):
                 return None
-            urls.extend(u for u in listed.splitlines() if u not in urls)
-    if any(url.startswith("-") for url in urls):
-        return None
+            if url not in urls:
+                urls.append(url)
     return urls
 
 
