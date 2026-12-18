@@ -10,6 +10,10 @@
 # tag; everything it cannot establish keeps the deletion blocked.
 set -uo pipefail
 
+# An inherited repository location would send the fixture's commits, tags and
+# push into the caller's repository instead of the temporary ones.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_NAMESPACE GIT_CONFIG_PARAMETERS
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TAG_GUARD="${1:-$HERE/../guard-lightweight-tag.py}"
 
@@ -19,6 +23,8 @@ trap 'rm -rf "$d"' EXIT
 
 g() { git -c user.name=Test -c user.email=test@example.invalid -c tag.gpgSign=false -c commit.gpgSign=false "$@"; }
 
+# Fixture setup stops at the first failure; the cases below must not.
+set -e
 # work: v1.0.0 pushed to origin, v1.0.1 only local.
 g init -q --bare "$d/origin.git"
 g init -q "$d/work"
@@ -37,6 +43,7 @@ g -C "$d/broken" tag -a v1.0.1 -m v1.0.1
 g init -q "$d/alone"
 g -C "$d/alone" commit -q --allow-empty -m init
 g -C "$d/alone" tag -a v1.0.1 -m v1.0.1
+set +e
 
 check() { # <expected-rc> <description> <cwd or empty> <command>
   local want="$1" desc="$2" cwd="$3" command="$4" payload got
@@ -74,6 +81,17 @@ check 2 'a --git-dir option moves the repository' "$d/alone" 'git --git-dir=../w
 check 2 'a name the shell would still expand' "$d/work" 'git tag -d "v1.0.$N"'
 check 2 'a glob in the name' "$d/work" "git tag -d 'v1.0.*'"
 check 2 'a directory that does not exist' "$d" 'git -C nowhere tag -d v1.0.1'
+# Found in review (lufox-digital/github-release-skill#285). Each starts where a
+# literal reading would allow the deletion, and the shell would delete v1.0.0,
+# which origin holds.
+check 2 'a quoted cd' "$d/alone" 'c""d ../work && git tag -d v1.0.0'
+check 2 'a remote set through -c' "$d/alone" "git -c remote.origin.url=$d/origin.git tag -d v1.0.0"
+# shellcheck disable=SC2016 # the guard must see the unexpanded name
+check 2 'an expansion next to a literal' "$d/work" 'TAG=v1.0.0; git tag -d v1.0.1 "$TAG"'
+check 2 'brace expansion' "$d/work" 'git tag -d v1.0.{0,1}'
+check 2 'a push before the deletion' "$d/work" 'git push origin v1.0.1 && git tag -d v1.0.1'
+check 2 'a second command on the next line' "$d/work" 'git tag -d v1.0.1
+git tag -d v1.0.0'
 
 # The positive cases are only worth something if the tag really is unpushed
 # and the pushed one really is on the remote: check the fixture itself.

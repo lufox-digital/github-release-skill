@@ -11,9 +11,9 @@ PreToolUse hook that blocks dangerous git tag operations.
 
 Blocks:
   - Lightweight version tags (git tag v* without -s or -a)
-  - Version tag deletion (git tag -d v*) unless every remote of the
-    repository answers that it does not hold the tag (see
-    _deletion_is_unpublished)
+  - Version tag deletion (git tag -d v*), except a call that is nothing but a
+    plain "git [-C <dir>] tag -d <names>" whose tags no remote of the
+    repository holds (see _deletion_is_unpublished)
   - Remote version tag deletion (git push --delete/-d origin v*, tags/v* or
     refs/tags/v*, and git push origin :v* or :refs/tags/v*)
   - Force-pushing tags (git push -f with tag refs)
@@ -303,51 +303,22 @@ def _judge_tag_args(args: str):
     return None
 
 
-# Anything that moves the repository a later "git" works on, so the payload's
-# cwd would no longer name it. Its presence anywhere in the call keeps the
-# deletion blocked instead of asking the wrong repository.
-_REPO_MOVERS = re.compile(
-    r"(?:^|[\s;&|(`])(?:cd|pushd|popd)(?=[\s;&|)]|$)"
-    r"|\bGIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE)="
+# The only call shape whose deletion is ever allowed: the whole Bash call is
+# one plain "git [-C <dir>] tag -d|--delete <name>...", with words made of
+# characters the shell does not interpret. A quote, an expansion, a glob or
+# brace, a second command, a "-c" or any other git option makes the reading
+# uncertain, so the deletion stays blocked. A shell reader that allows has to
+# get every spelling right ("c""d", "$TAG" next to a literal, v1.0.{0,1},
+# "git push … && git tag -d …"); one that accepts only this shape does not.
+_PLAIN_WORD = r"[A-Za-z0-9._/+-]+"
+# Blanks only, no newline: bash ends a command at a newline.
+_PLAIN_DELETION = re.compile(
+    r"[ \t]*git(?:[ \t]+-C[ \t]+(?P<dir>" + _PLAIN_WORD + r"))?"
+    r"[ \t]+tag[ \t]+(?:-d|--delete)(?P<names>(?:[ \t]+" + _PLAIN_WORD + r")+)\s*"
 )
-# git's own options before the subcommand that change which repository it
-# opens. -C is followed; these are not, so they keep the deletion blocked.
-_GIT_REPO_OPTIONS = ("--git-dir", "--work-tree", "--namespace", "--bare")
 # Both remote reads have to fit, together, in the hook's 10 s timeout
 # (hooks/hooks.json); past this budget the deletion stays blocked.
 _REMOTE_BUDGET_SECONDS = 7.0
-
-
-def _git_dir_and_tag_words(segment: str, cwd: str):
-    """The directory "git" runs in and the words after "tag", or None.
-
-    Returns None whenever the reading is not certain: a word shlex cannot
-    split, a repository option other than -C, or no "tag" subcommand.
-    """
-    try:
-        words = shlex.split(segment)
-    except ValueError:
-        return None
-    i = 0
-    while i < len(words) and os.path.basename(words[i]) != "git":
-        i += 1
-    i += 1
-    directory = cwd
-    while i < len(words) and words[i] != "tag":
-        word = words[i]
-        if word == "-C" and i + 1 < len(words):
-            directory = os.path.join(directory, words[i + 1])
-            i += 2
-            continue
-        if word == "-c" and i + 1 < len(words):
-            i += 2
-            continue
-        if word.startswith(_GIT_REPO_OPTIONS) or not word.startswith("-"):
-            return None
-        i += 1
-    if i >= len(words):
-        return None
-    return directory, words[i + 1 :]
 
 
 def _git(directory: str, args: list, deadline: float):
@@ -370,31 +341,30 @@ def _git(directory: str, args: list, deadline: float):
     return result.stdout if result.returncode == 0 else None
 
 
-def _deletion_is_unpublished(segment: str, command: str, cwd) -> bool:
+def _deletion_is_unpublished(command: str, cwd) -> bool:
     """Whether "git tag -d" removes version tags that no remote holds.
 
     Deleting a tag that was never pushed changes nothing anyone else can see,
     and it is how a wrong tag (a wrong tagger identity, a wrong commit) is
     redone before the push. The guard used to refuse it like the deletion of
     a published tag (2026-12-18: a tag carrying the wrong tagger address had
-    to be pushed as it was). It is allowed only when every remote of the
-    repository answers "git ls-remote --tags" without the tag;
-    a remote that cannot be read, a directory that cannot be determined, or a
-    tag name the shell would still expand keeps it blocked.
+    to be pushed as it was). It is allowed only for the call shape
+    _PLAIN_DELETION accepts, and only when every remote of the repository
+    answers "git ls-remote --tags" without any of the named tags. A remote
+    that cannot be read, a remote name that reads as an option, or a working
+    directory that is not given keeps it blocked.
     """
-    if not cwd or not os.path.isdir(cwd) or _REPO_MOVERS.search(command):
+    if not cwd or not os.path.isdir(cwd):
         return False
-    parsed = _git_dir_and_tag_words(segment, cwd)
-    if parsed is None:
+    match = _PLAIN_DELETION.fullmatch(command)
+    if match is None:
         return False
-    directory, tag_words = parsed
-    _, names = _scan_tag_words(tag_words)
-    versions = [name for name in names if _is_version_name(name)]
-    if not versions or any(re.search(r"[$`*?\[]", name) for name in versions):
+    directory = os.path.join(cwd, match.group("dir") or ".")
+    names = match.group("names").split()
+    if any(name.startswith("-") for name in names):
         return False
     refs = [
-        name if name.startswith("refs/tags/") else "refs/tags/" + name
-        for name in versions
+        name if name.startswith("refs/tags/") else "refs/tags/" + name for name in names
     ]
     deadline = time.monotonic() + _REMOTE_BUDGET_SECONDS
     remotes = _git(directory, ["remote"], deadline)
@@ -435,9 +405,7 @@ def check_tag_invocation(segment: str, command: str = "", cwd=None) -> None:
     tag_args = tag_match.group(1).strip()
     verdict = _judge_tag_args(_without_comment(tag_args)) or _judge_tag_args(tag_args)
 
-    if verdict == "delete" and not _deletion_is_unpublished(
-        segment, command or segment, cwd
-    ):
+    if verdict == "delete" and not _deletion_is_unpublished(command or segment, cwd):
         block(
             "Deleting a version tag is dangerous. Tags are immutable "
             "references that downstream consumers and CI pipelines depend on. "
@@ -445,8 +413,9 @@ def check_tag_invocation(segment: str, command: str = "", cwd=None) -> None:
             "checked.",
             "If the tag points to a bad commit, create a new patch "
             "release (vX.Y.Z+1) instead of deleting the existing tag. A tag "
-            "that no remote holds may be deleted with 'git -C <repo> tag -d "
-            "vX.Y.Z' once every remote answers 'git ls-remote --tags'.",
+            "that no remote holds may be deleted when the whole call is a plain "
+            "'git -C <repo> tag -d vX.Y.Z' and every remote answers "
+            "'git ls-remote --tags'.",
         )
     if verdict == "lightweight":
         block(
