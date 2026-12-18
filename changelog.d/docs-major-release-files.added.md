@@ -1,1 +1,0 @@
-- `references/release-process.md` Phase 1 gains a step for a release that raises a dependency floor or opens a new major line: update the prose copies of the floor in README and installation docs, and the "Supported Versions" table in `SECURITY.md`.
