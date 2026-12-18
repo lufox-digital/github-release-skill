@@ -341,6 +341,32 @@ def _git(directory: str, args: list, deadline: float):
     return result.stdout if result.returncode == 0 else None
 
 
+def _remote_urls(directory: str, deadline: float):
+    """Every fetch and push URL of every remote, or None when one is unreadable.
+
+    A push URL that differs from the fetch URL is where "git push" put the
+    tag, so both count ("git remote get-url" applies insteadOf). A remote
+    name or URL that git would read as an option (--upload-pack=...) also
+    gives None.
+    """
+    remotes = _git(directory, ["remote"], deadline)
+    if remotes is None:
+        return None
+    urls = []
+    # One name per line: a remote name may contain other whitespace (U+00A0).
+    for remote in remotes.splitlines():
+        if remote.startswith("-"):
+            return None
+        for which in (["--all"], ["--push", "--all"]):
+            listed = _git(directory, ["remote", "get-url", *which, remote], deadline)
+            if listed is None:
+                return None
+            urls.extend(u for u in listed.splitlines() if u not in urls)
+    if any(url.startswith("-") for url in urls):
+        return None
+    return urls
+
+
 def _deletion_is_unpublished(command: str, cwd) -> bool:
     """Whether "git tag -d" removes version tags that no remote holds.
 
@@ -367,25 +393,10 @@ def _deletion_is_unpublished(command: str, cwd) -> bool:
         name if name.startswith("refs/tags/") else "refs/tags/" + name for name in names
     ]
     deadline = time.monotonic() + _REMOTE_BUDGET_SECONDS
-    remotes = _git(directory, ["remote"], deadline)
-    if remotes is None:
+    urls = _remote_urls(directory, deadline)
+    if urls is None:
         return False
-    # One name per line: a remote name may contain other whitespace (U+00A0).
-    urls = []
-    for remote in remotes.splitlines():
-        # A name git would read as an option (--upload-pack=...) is not asked.
-        if remote.startswith("-"):
-            return False
-        # Every place the tag can have gone: the fetch URLs and, where they
-        # differ, the push URLs ("git remote get-url" applies insteadOf).
-        for which in (["--all"], ["--push", "--all"]):
-            listed = _git(directory, ["remote", "get-url", *which, remote], deadline)
-            if listed is None:
-                return False
-            urls.extend(u for u in listed.splitlines() if u not in urls)
     for url in urls:
-        if url.startswith("-"):
-            return False
         listed = _git(directory, ["ls-remote", "--tags", url, *refs], deadline)
         if listed is None or listed.strip():
             return False
