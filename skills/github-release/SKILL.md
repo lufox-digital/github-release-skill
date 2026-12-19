@@ -53,6 +53,7 @@ branch it compares with the newest release of that branch's major line.
 8. **CI publishes release** — artifacts, checksums, auto-generated notes
 9. **Overhaul release description** — rewrite CI's notes into a narrative; `@mention` every contributor **and reporter** inline at their change, never as a `## Contributors` section. Source them from `scripts/harvest-contributors.sh`, never `git log`. Verify with `scripts/release-notes-status.sh`. See `references/release-process.md` Phase 5. A skill repository (composer type `ai-agent-skill`) keeps the generated body instead (netresearch/skill-repo-skill#257) and adds the issue reporter, whom the generated list never names, at the PR that fixed the issue: `… by @author in <PR URL> — reported by @reporter in #N`. A release that patches a repository security advisory also names the GHSA and its reporter at the top of the body, skill repositories included (`references/release-process.md` Phase 5).
 10. **Do NOT re-run the release workflow after step 9** — many regenerate the body each run, overwriting the overhaul. For downstream retries, use a dispatcher — see `references/ter-republish.md`.
+11. **Update the local installation of a skill repository** (composer type `ai-agent-skill`) once the release workflow has finished: `claude plugin marketplace update <marketplace>`, then `claude plugin update <name>@<marketplace>`, then restart. The whole skill release sequence is in the `skill-repo` skill.
 
 ### Tag-only repositories
 
