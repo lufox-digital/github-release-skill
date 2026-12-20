@@ -1,1 +1,0 @@
-- Release Flow step 11: after the release of a skill repository, update the local installation (`claude plugin marketplace update`, `claude plugin update`, restart), as the `skill-repo` skill prescribes.

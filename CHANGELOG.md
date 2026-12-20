@@ -14,6 +14,12 @@ their notes were not backfilled here rather than reconstructed after the fact.
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-20
+
+### Added
+
+- Release Flow step 11: after the release of a skill repository, update the local installation (`claude plugin marketplace update`, `claude plugin update`, restart), as the `skill-repo` skill prescribes.
+
 ## [1.7.2] - 2026-12-18
 
 ### Added
@@ -343,7 +349,8 @@ their notes were not backfilled here rather than reconstructed after the fact.
   ([#92](https://github.com/netresearch/github-release-skill/issues/92)).
 - The `netresearch/skill-repo-skill` pre-commit hook moves to v2.0.1.
 
-[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.7.2...HEAD
+[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.7.3...HEAD
+[1.7.3]: https://github.com/netresearch/github-release-skill/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/netresearch/github-release-skill/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/netresearch/github-release-skill/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/netresearch/github-release-skill/compare/v1.6.3...v1.7.0
