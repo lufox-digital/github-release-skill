@@ -71,6 +71,12 @@ check "-R is accepted"                    "" "$(argerr -R o/r | grep -o 'unknown
 check "--repo still accepted"             "" "$(argerr --repo o/r | grep -o 'unknown arg')"
 check "an unknown flag is still rejected" "unknown arg: --nope" "$(argerr --nope x)"
 
+# Two tags without flags are the usual mistake; the error has to name the flags.
+usage_line='usage: harvest-contributors.sh --from <tag> --to <tag> [-R|--repo owner/repo]'
+check "positional tags print the usage"   "$usage_line" \
+  "$(bash "$HERE/../harvest-contributors.sh" v1.0.0 v1.1.0 2>&1 >/dev/null | tail -1)"
+check "--help prints the usage"           "$usage_line" "$(bash "$HERE/../harvest-contributors.sh" --help)"
+
 # --- a range with no human author -------------------------------------------
 # `local -A CODE` without `=()` is unbound under `set -u` in bash 4.4 to 5.3,
 # so `${#CODE[@]}` aborted the run whenever every PR in the range was a bot's.

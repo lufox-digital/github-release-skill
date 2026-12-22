@@ -57,6 +57,9 @@ is_bot() {
   esac
 }
 
+# The usage line from the header, so that an error names the accepted flags.
+usage() { sed -n 's/^#   \(harvest-contributors\.sh --from .*\)$/usage: \1/p' "${BASH_SOURCE[0]}"; }
+
 main() {
   local REPO="" FROM="" TO=""
   while [ $# -gt 0 ]; do
@@ -64,8 +67,8 @@ main() {
       -R | --repo) REPO="$2"; shift 2 ;;
       --from) FROM="$2"; shift 2 ;;
       --to) TO="$2"; shift 2 ;;
-      -h | --help) sed -n '2,18p' "$0"; exit 0 ;;
-      *) echo "unknown arg: $1" >&2; exit 2 ;;
+      -h | --help) usage; exit 0 ;;
+      *) echo "unknown arg: $1" >&2; usage >&2; exit 2 ;;
     esac
   done
 
