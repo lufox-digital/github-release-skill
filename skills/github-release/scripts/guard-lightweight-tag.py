@@ -334,7 +334,9 @@ def _git(directory: str, args: list, deadline: float):
             ["git", "-C", directory, *args],
             check=False,
             capture_output=True,
-            text=True,
+            # A path or a user.name in the configuration can hold any byte.
+            encoding="utf-8",
+            errors="surrogateescape",
             stdin=subprocess.DEVNULL,
             timeout=remaining,
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
@@ -425,8 +427,9 @@ def _deletion_is_unpublished(command: str, cwd) -> bool:
     a published tag (2026-12-18: a tag carrying the wrong tagger address had
     to be pushed as it was). It is allowed only for the call shape
     _PLAIN_DELETION accepts, and only when every URL of _remote_urls
-    answers "git ls-remote --tags" without any of the named tags. A URL that cannot be read, a remote name or URL that reads as
-    an option, or a working directory that is not given keeps it blocked.
+    answers "git ls-remote --tags" without any of the named tags. A URL that cannot be read, a URL or tag name that reads as an
+    option, a bare repository without a remote (others push to it), or a
+    working directory that is not given keeps it blocked.
     """
     if not cwd or not os.path.isdir(cwd):
         return False
@@ -444,6 +447,10 @@ def _deletion_is_unpublished(command: str, cwd) -> bool:
     urls = _remote_urls(directory, deadline)
     if urls is None:
         return False
+    if not urls:
+        # A bare repository without a remote is one that others push to.
+        bare = _git(directory, ["rev-parse", "--is-bare-repository"], deadline)
+        return bare is not None and bare.strip() == "false"
     for url in urls:
         listed = _git(directory, ["ls-remote", "--tags", url, *refs], deadline)
         if listed is None or listed.strip():

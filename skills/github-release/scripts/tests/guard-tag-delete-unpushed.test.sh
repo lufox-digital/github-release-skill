@@ -105,6 +105,26 @@ cp -R "$d/origin.git" "$d/crossname/two"
 g -C "$d/crossname" config remote.one.url two
 g -C "$d/crossname" remote add two "$d/empty.git"
 g -C "$d/crossname" tag -a v1.0.0 -m v1.0.0
+g -C "$d/tracking" config branch.pushing.pushRemote "$d/origin.git"
+g -C "$d/tracking" tag -a v1.0.0 -m v1.0.0
+# option: a remote URL that git would read as an option; nourl: a remote
+# section without a URL; oddname: a remote name the guard does not read, with
+# an empty repository behind it.
+for repo in option nourl oddname slow latin1; do
+  g init -q "$d/$repo"
+  g -C "$d/$repo" commit -q --allow-empty -m init
+  g -C "$d/$repo" tag -a v1.0.0 -m v1.0.0
+  g -C "$d/$repo" tag -a v1.0.1 -m v1.0.1
+done
+g -C "$d/option" config remote.origin.url "--upload-pack=true"
+g -C "$d/nourl" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+g -C "$d/oddname" remote add "first"$'\u00a0'"second" "$d/empty.git"
+# slow: an ssh remote whose connection never answers.
+g -C "$d/slow" remote add origin ssh://git@example.invalid/x.git
+g -C "$d/slow" config core.sshCommand "exec sleep 20 #"
+# latin1: a byte in the configuration that is not UTF-8.
+g -C "$d/latin1" remote add origin "$d/origin.git"
+printf '[user]\n\tname = M\374ller\n' >> "$d/latin1/.git/config"
 # alone: no remote at all.
 g init -q "$d/alone"
 g -C "$d/alone" commit -q --allow-empty -m init
@@ -153,6 +173,15 @@ check 0 'remote.pushDefault is a URL without the tag' "$d/pushdefault" "$delete_
 check 2 'a branch remote is a URL that holds the tag' "$d/branchremote" "$delete_pushed"
 check 0 'a branch remote is a URL without the tag' "$d/branchremote" "$delete_unpushed"
 check 0 'branches that follow a named remote and a local branch' "$d/tracking" "$delete_unpushed"
+check 2 'a branch pushRemote is a URL that holds the tag' "$d/tracking" "$delete_pushed"
+check 2 'a remote URL that reads as an option' "$d/option" "$delete_unpushed"
+check 2 'a remote without a URL' "$d/nourl" "$delete_unpushed"
+check 2 'a remote name the guard does not read' "$d/oddname" "$delete_unpushed"
+check 2 'a remote that does not answer' "$d/slow" "$delete_unpushed"
+check 2 'a pushed tag, with a configuration that is not UTF-8' "$d/latin1" "$delete_pushed"
+check 0 'an unpushed tag, with a configuration that is not UTF-8' "$d/latin1" "$delete_unpushed"
+check 2 'a bare repository without a remote' "$d/origin.git" "$delete_pushed"
+check 2 'a tag name that reads as an option' "$d/work" 'git tag -d v1.0.1 --no-such-option'
 check 2 'a remote URL that is the name of another remote' "$d/crossname" "$delete_pushed"
 # These three start in "alone", whose missing remote would allow anything: only
 # the repository check itself keeps them blocked.
