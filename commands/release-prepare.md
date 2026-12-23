@@ -132,6 +132,13 @@ Remind the user to create the signed tag manually after the PR is merged:
 
 ```bash
 git checkout main && git pull
+git var GIT_COMMITTER_IDENT   # the tagger
+```
+
+If the name and address are right (a repository's own `user.email` overrides the
+global one), tag and push:
+
+```bash
 git tag -s vX.Y.Z -m "vX.Y.Z"
 git push origin vX.Y.Z
 ```

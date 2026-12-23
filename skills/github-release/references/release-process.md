@@ -158,7 +158,9 @@ After the PR is merged into main:
 2. git fetch origin main &&
    [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
      || { echo "ABORT: HEAD != remote tip"; exit 1; }  # MANDATORY pre-tag verification
-3. git tag -s vX.Y.Z -m "vX.Y.Z"          # tags main's HEAD
+3. git var GIT_COMMITTER_IDENT            # the tagger; a repository's own user.email
+                                          # overrides the global one, correct it first
+   git tag -s vX.Y.Z -m "vX.Y.Z"          # tags main's HEAD
 4. git push origin vX.Y.Z                 # release orchestrator picks it up
 ```
 
@@ -229,7 +231,7 @@ git log --format='%H %an %s' "$RELEASE_MERGE"..origin/main  # every commit in th
   one line above the generated list. The next release's range starts at this
   tag, so its normal reconcile step picks the bump up; nothing else is needed.
 
-Step 2 still runs unchanged: it proves the clone is current. Step 3 becomes the
+Step 2 still runs unchanged: it proves the clone is current. The `git tag` command of step 3 becomes the
 tag command below, and its resolve check proves where the tag sits before step 4
 pushes it. The CHANGELOG range above ends at `$RELEASE_MERGE` instead of
 `HEAD`, and starts at the tag before it:

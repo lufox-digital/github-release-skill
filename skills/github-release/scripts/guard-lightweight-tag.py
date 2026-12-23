@@ -11,7 +11,9 @@ PreToolUse hook that blocks dangerous git tag operations.
 
 Blocks:
   - Lightweight version tags (git tag v* without -s or -a)
-  - Version tag deletion (git tag -d v*)
+  - Version tag deletion (git tag -d v*), except a call that is nothing but a
+    plain "git [-C <dir>] tag -d <names>" whose tags no remote of the
+    repository holds (see _deletion_is_unpublished)
   - Remote version tag deletion (git push --delete/-d origin v*, tags/v* or
     refs/tags/v*, and git push origin :v* or :refs/tags/v*)
   - Force-pushing tags (git push -f with tag refs)
@@ -37,9 +39,12 @@ Exit codes:
 """
 
 import json
+import os
 import re
 import shlex
+import subprocess
 import sys
+import time
 
 # Both guards share one invocation parser; sys.path[0] is this directory when
 # the hook is run as a script, so the sibling module resolves.
@@ -75,6 +80,18 @@ def parse_command(input_data: str) -> str:
     if isinstance(tool_input, dict) and tool_input.get("command"):
         return tool_input["command"]
     return data.get("command", "")
+
+
+def parse_cwd(input_data: str):
+    """The working directory the Bash call runs in, from the hook payload."""
+    try:
+        data = json.loads(input_data)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    cwd = data.get("cwd")
+    return cwd if isinstance(cwd, str) and cwd else None
 
 
 def block(reason: str, suggestion: str) -> None:
@@ -286,7 +303,196 @@ def _judge_tag_args(args: str):
     return None
 
 
-def check_tag_invocation(segment: str) -> None:
+# The only call shape whose deletion is ever allowed: the whole Bash call is
+# one plain "git [-C <dir>] tag -d|--delete <name>...", with words made of
+# characters the shell does not interpret. A quote, an expansion, a glob or
+# brace, a second command, a "-c" or any other git option makes the reading
+# uncertain, so the deletion stays blocked. A shell reader that allows has to
+# get every spelling right ("c""d", "$TAG" next to a literal, v1.0.{0,1},
+# "git push … && git tag -d …"); one that accepts only this shape does not.
+_PLAIN_WORD = r"[A-Za-z0-9._/+-]+"
+# ASCII blanks only, so a no-break space attached to a name is not taken for
+# a separator; no newline between words, since bash ends a command there.
+_PLAIN_DELETION = re.compile(
+    r"[ \t]*git(?:[ \t]+-C[ \t]+(?P<dir>" + _PLAIN_WORD + r"))?"
+    r"[ \t]+tag[ \t]+(?:-d|--delete)(?P<names>(?:[ \t]+"
+    + _PLAIN_WORD
+    + r")+)[ \t\r\n]*"
+)
+# Both remote reads have to fit, together, in the hook's 10 s timeout
+# (hooks/hooks.json); past this budget the deletion stays blocked.
+_REMOTE_BUDGET_SECONDS = 7.0
+
+
+def _git(directory: str, args: list, deadline: float):
+    """Run git without a prompt; return its stdout, or None on any failure."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return None
+    try:
+        result = subprocess.run(
+            ["git", "-C", directory, *args],
+            check=False,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=remaining,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    # A path or a user.name in the configuration can hold any byte. Decoding here
+    # instead of in run() keeps a carriage return as it is.
+    return result.stdout.decode("utf-8", "surrogateescape")
+
+
+# A remote name the guard will read: anything else (U+00A0, U+2028, a
+# newline) could be split or joined differently than git does.
+_SAFE_REMOTE_NAME = re.compile(r"[A-Za-z0-9._-]+")
+
+
+# The settings that name where "git push" goes, by remote name or by URL.
+_PUSH_TARGET_KEY = re.compile(
+    r"remote\.pushdefault|branch\..+\.(?:remote|pushremote)", re.DOTALL
+)
+
+
+def _config_values(config: str):
+    """The entries of "git config -l -z" by key, or None for a pushInsteadOf."""
+    values = {}
+    for entry in config.split("\0"):
+        key, _, value = entry.partition("\n")
+        lowered = key.lower()
+        if lowered.startswith("url.") and lowered.endswith(".pushinsteadof"):
+            return None
+        values.setdefault(key, []).append(value)
+    return values
+
+
+def _push_target_urls(values: dict, names: list) -> list:
+    """The URLs in remote.pushDefault and in the branches' remote settings.
+
+    They can hold a URL instead of a remote name ("gh pr checkout" of a fork
+    writes one), and "git push" without a repository goes there. "." is the
+    repository itself.
+    """
+    return [
+        value
+        for key, found in values.items()
+        if _PUSH_TARGET_KEY.fullmatch(key)
+        for value in found
+        if value != "." and value not in names
+    ]
+
+
+def _remote_urls(directory: str, deadline: float):
+    """Every fetch and push URL of every remote, or None when unsure.
+
+    The URLs come from "git config -l -z", which separates entries with NUL
+    and so cannot be misread, includes and "-c" settings applied. They are
+    the configured URLs, not rewritten: "git ls-remote" applies "insteadOf"
+    to them once, as fetch and push do ("git remote get-url" would rewrite
+    them already, and ls-remote then a second time). A push URL that
+    differs from the fetch URL is where "git push" put the tag, so both
+    count. A "pushInsteadOf" rule gives None, since only push applies it.
+    So do a remote without a URL or with its own uploadpack or receivepack
+    command, a remote name outside _SAFE_REMOTE_NAME,
+    a URL that is also a remote's name, which ls-remote would read as that
+    remote, and a URL that git would read as an option (--upload-pack=...).
+
+    The URLs of _push_target_urls count too.
+    """
+    remotes = _git(directory, ["remote"], deadline)
+    config = _git(directory, ["config", "-l", "-z"], deadline)
+    if remotes is None or config is None:
+        return None
+    names = [name for name in remotes.split("\n") if name]
+    if not all(_SAFE_REMOTE_NAME.fullmatch(name) for name in names):
+        return None
+    values = _config_values(config)
+    if values is None:
+        return None
+    urls = []
+    for name in names:
+        fetch = values.get(f"remote.{name}.url", [])
+        if not fetch:
+            return None
+        # A service command of its own can lead to another repository than the
+        # URL that is asked here.
+        if any(
+            f"remote.{name}.{key}" in values for key in ("uploadpack", "receivepack")
+        ):
+            return None
+        for url in fetch + values.get(f"remote.{name}.pushurl", []):
+            if url in names:
+                return None
+            urls.append(url)
+    urls += _push_target_urls(values, names)
+    if any(url.startswith("-") for url in urls):
+        return None
+    return list(dict.fromkeys(urls))
+
+
+def _belongs_to_non_bare_repository(directory: str, deadline: float) -> bool:
+    """Whether Git calls the repository behind DIRECTORY not bare (core.bare).
+
+    A bare repository without a remote can be the place others push to, so its
+    tags may be published. In a linked worktree of a bare repository
+    "--is-bare-repository" answers false; asked in the common directory, it
+    answers for the repository.
+    """
+    common = _git(directory, ["rev-parse", "--git-common-dir"], deadline)
+    if not common or not common.strip():
+        return False
+    common_dir = os.path.join(directory, common.removesuffix("\n"))
+    bare = _git(common_dir, ["rev-parse", "--is-bare-repository"], deadline)
+    return bare is not None and bare.strip() == "false"
+
+
+def _deletion_is_unpublished(command: str, cwd) -> bool:
+    """Whether "git tag -d" removes version tags that no remote holds.
+
+    Deleting a tag that was never pushed changes nothing anyone else can see,
+    and it is how a wrong tag (a wrong tagger identity, a wrong commit) is
+    redone before the push. The guard used to refuse it like the deletion of
+    a published tag (2026-12-18: a tag carrying the wrong tagger address had
+    to be pushed as it was). It is allowed only for the call shape
+    _PLAIN_DELETION accepts, and only when every URL of _remote_urls
+    answers "git ls-remote --tags" without any of the named tags. A URL that cannot be read, a URL or tag name that reads as an
+    option, a bare repository without a remote, also seen from one of its
+    worktrees, or a working directory that is not given keeps it blocked.
+
+    A bare repository that has a remote is judged by that remote alone. That
+    others also push to it leaves no certain sign in it, and a bare
+    repository with worktrees is a common local layout.
+    """
+    if not cwd or not os.path.isdir(cwd):
+        return False
+    match = _PLAIN_DELETION.fullmatch(command)
+    if match is None:
+        return False
+    directory = os.path.join(cwd, match.group("dir") or ".")
+    names = match.group("names").split()
+    if any(name.startswith("-") for name in names):
+        return False
+    refs = [
+        name if name.startswith("refs/tags/") else "refs/tags/" + name for name in names
+    ]
+    deadline = time.monotonic() + _REMOTE_BUDGET_SECONDS
+    urls = _remote_urls(directory, deadline)
+    if urls is None:
+        return False
+    if not urls:
+        return _belongs_to_non_bare_repository(directory, deadline)
+    for url in urls:
+        listed = _git(directory, ["ls-remote", "--tags", url, *refs], deadline)
+        if listed is None or listed.strip():
+            return False
+    return True
+
+
+def check_tag_invocation(segment: str, command: str = "", cwd=None) -> None:
     """Block dangerous "git tag" forms in a single invocation.
 
     The arguments are judged twice, with and without a trailing shell comment
@@ -311,12 +517,20 @@ def check_tag_invocation(segment: str) -> None:
     tag_args = tag_match.group(1).strip()
     verdict = _judge_tag_args(_without_comment(tag_args)) or _judge_tag_args(tag_args)
 
-    if verdict == "delete":
+    if verdict == "delete" and not _deletion_is_unpublished(command or segment, cwd):
         block(
             "Deleting a version tag is dangerous. Tags are immutable "
-            "references that downstream consumers and CI pipelines depend on.",
+            "references that downstream consumers and CI pipelines depend on. "
+            "A remote of this repository holds the tag, or that could not be "
+            "checked: an unreadable remote, a bare repository without a remote, "
+            "a pushInsteadOf rule, a remote without a URL, with its own "
+            "uploadpack or receivepack command, or with a name other than "
+            "letters, digits, dot, dash and underscore.",
             "If the tag points to a bad commit, create a new patch "
-            "release (vX.Y.Z+1) instead of deleting the existing tag.",
+            "release (vX.Y.Z+1) instead of deleting the existing tag. A tag "
+            "that no remote holds may be deleted when the whole call is a plain "
+            "'git -C <repo> tag -d vX.Y.Z' and every remote answers "
+            "'git ls-remote --tags'.",
         )
     if verdict == "lightweight":
         block(
@@ -403,7 +617,7 @@ def check_push_invocation(segment: str) -> None:
                 )
 
 
-def check_command(command: str) -> None:
+def check_command(command: str, cwd=None) -> None:
     """Check every invocation in the command and block dangerous tag operations.
 
     Each invocation is judged on its own arguments. Checking only the first
@@ -412,7 +626,7 @@ def check_command(command: str) -> None:
     force-push in the same command was never seen.
     """
     for segment in split_invocations(command):
-        check_tag_invocation(segment)
+        check_tag_invocation(segment, command, cwd)
         check_push_invocation(segment)
 
 
@@ -429,7 +643,7 @@ def main() -> None:
     # No text pre-check: the shell runs git for gi$'t', g""it and g\it, none of
     # which contains "git", and parsing every call costs well under a millisecond.
 
-    check_command(command)
+    check_command(command, parse_cwd(input_data))
     # If we get here, the command is allowed.
     sys.exit(0)
 

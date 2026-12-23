@@ -157,6 +157,8 @@ read it with `gh api repos/<owner>/.github/contents/<path> --jq .content | base6
   the release PR"). When it applies, tag the release PR's merge commit as
   described there and verify the tag resolves to it; otherwise reconcile the
   CHANGELOG first and tag main's HEAD.
+- Check the tagger with `git var GIT_COMMITTER_IDENT`: a repository's own
+  `user.email` overrides the global one. Correct a wrong one before tagging.
 - Create a **signed, annotated** tag: `git tag -s vX.Y.Z -m "vX.Y.Z"`. Under the
   exception, append `"$RELEASE_MERGE"` and run the resolve check from Phase 3
   before pushing.
