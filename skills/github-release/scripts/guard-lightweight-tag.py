@@ -370,6 +370,22 @@ def _config_values(config: str):
     return values
 
 
+def _push_target_urls(values: dict, names: list) -> list:
+    """The URLs in remote.pushDefault and in the branches' remote settings.
+
+    They can hold a URL instead of a remote name ("gh pr checkout" of a fork
+    writes one), and "git push" without a repository goes there. "." is the
+    repository itself.
+    """
+    return [
+        value
+        for key, found in values.items()
+        if _PUSH_TARGET_KEY.fullmatch(key)
+        for value in found
+        if value != "." and value not in names
+    ]
+
+
 def _remote_urls(directory: str, deadline: float):
     """Every fetch and push URL of every remote, or None when unsure.
 
@@ -385,9 +401,7 @@ def _remote_urls(directory: str, deadline: float):
     a URL that is also a remote's name, which ls-remote would read as that
     remote, and a URL that git would read as an option (--upload-pack=...).
 
-    remote.pushDefault and a branch's remote or pushRemote can hold a URL
-    instead of a remote name ("gh pr checkout" of a fork writes one). "git
-    push" without a repository goes there, so such a URL counts too.
+    The URLs of _push_target_urls count too.
     """
     remotes = _git(directory, ["remote"], deadline)
     config = _git(directory, ["config", "-l", "-z"], deadline)
@@ -414,13 +428,7 @@ def _remote_urls(directory: str, deadline: float):
             if url in names:
                 return None
             urls.append(url)
-    urls += [
-        value
-        for key, found in values.items()
-        if _PUSH_TARGET_KEY.fullmatch(key)
-        for value in found
-        if value != "." and value not in names
-    ]
+    urls += _push_target_urls(values, names)
     if any(url.startswith("-") for url in urls):
         return None
     return list(dict.fromkeys(urls))
