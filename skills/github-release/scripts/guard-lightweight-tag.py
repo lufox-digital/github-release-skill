@@ -349,6 +349,12 @@ def _git(directory: str, args: list, deadline: float):
 _SAFE_REMOTE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 
 
+# The settings that name where "git push" goes, by remote name or by URL.
+_PUSH_TARGET_KEY = re.compile(
+    r"remote\.pushdefault|branch\..+\.(?:remote|pushremote)", re.DOTALL
+)
+
+
 def _config_values(config: str):
     """The entries of "git config -l -z" by key, or None for a pushInsteadOf."""
     values = {}
@@ -372,7 +378,12 @@ def _remote_urls(directory: str, deadline: float):
     differs from the fetch URL is where "git push" put the tag, so both
     count. A "pushInsteadOf" rule gives None, since only push applies it.
     So do a remote without a URL, a remote name outside _SAFE_REMOTE_NAME,
-    and a URL that git would read as an option (--upload-pack=...).
+    a URL that is also a remote's name, which ls-remote would read as that
+    remote, and a URL that git would read as an option (--upload-pack=...).
+
+    remote.pushDefault and a branch's remote or pushRemote can hold a URL
+    instead of a remote name ("gh pr checkout" of a fork writes one). "git
+    push" without a repository goes there, so such a URL counts too.
     """
     remotes = _git(directory, ["remote"], deadline)
     config = _git(directory, ["config", "-l", "-z"], deadline)
@@ -390,11 +401,19 @@ def _remote_urls(directory: str, deadline: float):
         if not fetch:
             return None
         for url in fetch + values.get(f"remote.{name}.pushurl", []):
-            if url.startswith("-"):
+            if url in names:
                 return None
-            if url not in urls:
-                urls.append(url)
-    return urls
+            urls.append(url)
+    urls += [
+        value
+        for key, found in values.items()
+        if _PUSH_TARGET_KEY.fullmatch(key)
+        for value in found
+        if value != "." and value not in names
+    ]
+    if any(url.startswith("-") for url in urls):
+        return None
+    return list(dict.fromkeys(urls))
 
 
 def _deletion_is_unpublished(command: str, cwd) -> bool:
@@ -405,9 +424,8 @@ def _deletion_is_unpublished(command: str, cwd) -> bool:
     redone before the push. The guard used to refuse it like the deletion of
     a published tag (2026-12-18: a tag carrying the wrong tagger address had
     to be pushed as it was). It is allowed only for the call shape
-    _PLAIN_DELETION accepts, and only when every fetch and push URL of every
-    remote of the repository answers "git ls-remote --tags" without any of the
-    named tags. A URL that cannot be read, a remote name or URL that reads as
+    _PLAIN_DELETION accepts, and only when every URL of _remote_urls
+    answers "git ls-remote --tags" without any of the named tags. A URL that cannot be read, a remote name or URL that reads as
     an option, or a working directory that is not given keeps it blocked.
     """
     if not cwd or not os.path.isdir(cwd):

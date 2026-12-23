@@ -78,6 +78,33 @@ g -C "$d/linesep" commit -q --allow-empty -m init
 g -C "$d/linesep" remote add origin "$d/line"$'\u2028'"sep/held.git"
 g -C "$d/linesep" tag -a v1.0.0 -m v1.0.0
 g -C "$d/linesep" push -q origin v1.0.0
+# pushdefault, branchremote: "origin" is empty, and a plain "git push" goes to
+# the URL in remote.pushDefault or in the branch's own remote setting ("gh pr
+# checkout" writes such a URL for a fork).
+for repo in pushdefault branchremote; do
+  g init -q -b work "$d/$repo"
+  g -C "$d/$repo" commit -q --allow-empty -m init
+  g -C "$d/$repo" remote add origin "$d/empty.git"
+  g -C "$d/$repo" tag -a v1.0.0 -m v1.0.0
+  g -C "$d/$repo" tag -a v1.0.1 -m v1.0.1
+done
+g -C "$d/pushdefault" config remote.pushDefault "$d/origin.git"
+g -C "$d/branchremote" config branch.work.remote "$d/origin.git"
+# tracking: a branch that follows origin and one that follows a local branch.
+g init -q -b work "$d/tracking"
+g -C "$d/tracking" commit -q --allow-empty -m init
+g -C "$d/tracking" remote add origin "$d/empty.git"
+g -C "$d/tracking" config branch.work.remote origin
+g -C "$d/tracking" config branch.other.remote .
+g -C "$d/tracking" tag -a v1.0.1 -m v1.0.1
+# crossname: the URL of "one" is the relative path "two", which is also the
+# name of an empty remote; ls-remote reads "two" as that remote.
+g init -q "$d/crossname"
+g -C "$d/crossname" commit -q --allow-empty -m init
+cp -R "$d/origin.git" "$d/crossname/two"
+g -C "$d/crossname" config remote.one.url two
+g -C "$d/crossname" remote add two "$d/empty.git"
+g -C "$d/crossname" tag -a v1.0.0 -m v1.0.0
 # alone: no remote at all.
 g init -q "$d/alone"
 g -C "$d/alone" commit -q --allow-empty -m init
@@ -85,6 +112,7 @@ g -C "$d/alone" tag -a v1.0.1 -m v1.0.1
 set +e
 
 delete_unpushed='git tag -d v1.0.1'
+delete_pushed='git tag -d v1.0.0'
 
 check() { # <expected-rc> <description> <cwd or empty> <command>
   local want="$1" desc="$2" cwd="$3" command="$4" payload got
@@ -108,18 +136,24 @@ check 0 'deleting a tag no remote holds' "$d/work" "$delete_unpushed"
 check 0 'the same through --delete' "$d/work" 'git tag --delete v1.0.1'
 check 0 'the same through git -C from another directory' "$d" 'git -C work tag -d v1.0.1'
 check 0 'a repository without any remote' "$d/alone" "$delete_unpushed"
-check 2 'deleting a tag the remote holds' "$d/work" 'git tag -d v1.0.0'
+check 2 'deleting a tag the remote holds' "$d/work" "$delete_pushed"
 check 2 'refs/tags/ spelling of a pushed tag' "$d/work" 'git tag -d refs/tags/v1.0.0'
 check 2 'one pushed tag among unpushed ones' "$d/work" 'git tag -d v1.0.1 v1.0.0'
 check 2 'a remote that cannot be read' "$d/broken" "$delete_unpushed"
 check 2 'no working directory in the payload' '' "$delete_unpushed"
-check 2 'the push URL holds the tag' "$d/pushurl" 'git tag -d v1.0.0'
-check 2 'a remote name with a no-break space' "$d/spaced" 'git tag -d v1.0.0'
-check 2 'an insteadOf alias that resolves to the remote holding the tag' "$d/rewrite" 'git tag -d v1.0.0'
+check 2 'the push URL holds the tag' "$d/pushurl" "$delete_pushed"
+check 2 'a remote name with a no-break space' "$d/spaced" "$delete_pushed"
+check 2 'an insteadOf alias that resolves to the remote holding the tag' "$d/rewrite" "$delete_pushed"
 check 2 'a pushInsteadOf rule' "$d/pushrewrite" "$delete_unpushed"
-check 2 'a remote path with U+2028 that holds the tag' "$d/linesep" 'git tag -d v1.0.0'
+check 2 'a remote path with U+2028 that holds the tag' "$d/linesep" "$delete_pushed"
 check 2 'a no-break space after the last name' "$d/work" "git tag -d v1.0.1"$'\u00a0'
 check 0 'a trailing newline' "$d/work" "git tag -d v1.0.1"$'\n'
+check 2 'remote.pushDefault is a URL that holds the tag' "$d/pushdefault" "$delete_pushed"
+check 0 'remote.pushDefault is a URL without the tag' "$d/pushdefault" "$delete_unpushed"
+check 2 'a branch remote is a URL that holds the tag' "$d/branchremote" "$delete_pushed"
+check 0 'a branch remote is a URL without the tag' "$d/branchremote" "$delete_unpushed"
+check 0 'branches that follow a named remote and a local branch' "$d/tracking" "$delete_unpushed"
+check 2 'a remote URL that is the name of another remote' "$d/crossname" "$delete_pushed"
 # These three start in "alone", whose missing remote would allow anything: only
 # the repository check itself keeps them blocked.
 check 2 'a cd moves the repository the payload names' "$d/alone" 'cd ../work && git tag -d v1.0.0'
