@@ -334,16 +334,17 @@ def _git(directory: str, args: list, deadline: float):
             ["git", "-C", directory, *args],
             check=False,
             capture_output=True,
-            # A path or a user.name in the configuration can hold any byte.
-            encoding="utf-8",
-            errors="surrogateescape",
             stdin=subprocess.DEVNULL,
             timeout=remaining,
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    return result.stdout if result.returncode == 0 else None
+    if result.returncode != 0:
+        return None
+    # A path or a user.name in the configuration can hold any byte. Decoding here
+    # instead of in run() keeps a carriage return as it is.
+    return result.stdout.decode("utf-8", "surrogateescape")
 
 
 # A remote name the guard will read: anything else (U+00A0, U+2028, a
@@ -379,7 +380,8 @@ def _remote_urls(directory: str, deadline: float):
     them already, and ls-remote then a second time). A push URL that
     differs from the fetch URL is where "git push" put the tag, so both
     count. A "pushInsteadOf" rule gives None, since only push applies it.
-    So do a remote without a URL, a remote name outside _SAFE_REMOTE_NAME,
+    So do a remote without a URL or with its own uploadpack or receivepack
+    command, a remote name outside _SAFE_REMOTE_NAME,
     a URL that is also a remote's name, which ls-remote would read as that
     remote, and a URL that git would read as an option (--upload-pack=...).
 
@@ -401,6 +403,12 @@ def _remote_urls(directory: str, deadline: float):
     for name in names:
         fetch = values.get(f"remote.{name}.url", [])
         if not fetch:
+            return None
+        # A service command of its own can lead to another repository than the
+        # URL that is asked here.
+        if any(
+            f"remote.{name}.{key}" in values for key in ("uploadpack", "receivepack")
+        ):
             return None
         for url in fetch + values.get(f"remote.{name}.pushurl", []):
             if url in names:
@@ -507,8 +515,9 @@ def check_tag_invocation(segment: str, command: str = "", cwd=None) -> None:
             "references that downstream consumers and CI pipelines depend on. "
             "A remote of this repository holds the tag, or that could not be "
             "checked: an unreadable remote, a bare repository without a remote, "
-            "a pushInsteadOf rule, a remote without a URL or with a name other "
-            "than letters, digits, dot, dash and underscore.",
+            "a pushInsteadOf rule, a remote without a URL, with its own "
+            "uploadpack or receivepack command, or with a name other than "
+            "letters, digits, dot, dash and underscore.",
             "If the tag points to a bad commit, create a new patch "
             "release (vX.Y.Z+1) instead of deleting the existing tag. A tag "
             "that no remote holds may be deleted when the whole call is a plain "

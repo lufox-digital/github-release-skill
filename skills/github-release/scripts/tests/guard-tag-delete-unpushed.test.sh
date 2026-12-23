@@ -12,7 +12,7 @@ set -uo pipefail
 
 # An inherited repository location would send the fixture's commits, tags and
 # push into the caller's repository instead of the temporary ones.
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_NAMESPACE GIT_CONFIG_PARAMETERS
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_NAMESPACE GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
 # The guard reads the whole Git configuration, so a rule in the caller's own
 # (a pushInsteadOf, for example) would decide the cases.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -78,6 +78,10 @@ mkdir "$d/line"$'\u2028'"sep"
 g init -q --bare "$d/line"$'\u2028'"sep/held.git"
 g init -q "$d/linesep"
 g -C "$d/linesep" commit -q --allow-empty -m init
+# Both halves of the path are readable repositories without the tag, so a reader
+# that splits the URL at U+2028 would allow the deletion.
+g init -q --bare "$d/line"
+g init -q --bare "$d/linesep/sep/held.git"
 g -C "$d/linesep" remote add origin "$d/line"$'\u2028'"sep/held.git"
 g -C "$d/linesep" tag -a v1.0.0 -m v1.0.0
 g -C "$d/linesep" push -q origin v1.0.0
@@ -147,6 +151,27 @@ g -C "$d/layoutwtc/.bare" config extensions.worktreeConfig true
 g -C "$d/layoutwtc/.bare" config --unset core.bare
 g -C "$d/layoutwtc/.bare" config --worktree core.bare true
 g -C "$d/layoutremote/.bare" remote add origin "$d/origin.git"
+# service: origin runs its service commands on another repository, the one that
+# holds v1.0.0; asking the URL alone would find the empty one.
+g init -q "$d/service"
+g -C "$d/service" commit -q --allow-empty -m init
+g -C "$d/service" tag -a v1.0.0 -m v1.0.0
+g -C "$d/service" remote add origin "$d/empty.git"
+g -C "$d/service" config remote.origin.uploadpack "git-upload-pack '$d/origin.git' #"
+g init -q "$d/service2"
+g -C "$d/service2" commit -q --allow-empty -m init
+g -C "$d/service2" tag -a v1.0.0 -m v1.0.0
+g -C "$d/service2" remote add origin "$d/empty.git"
+g -C "$d/service2" config remote.origin.receivepack "git-receive-pack '$d/origin.git' #"
+# return: a remote path with a carriage return; the same path with a newline
+# is an empty repository.
+g init -q --bare "$d/ret"$'\r'"urn.git"
+g init -q --bare "$d/ret"$'\n'"urn.git"
+g init -q "$d/return"
+g -C "$d/return" commit -q --allow-empty -m init
+g -C "$d/return" remote add origin "$d/ret"$'\r'"urn.git"
+g -C "$d/return" tag -a v1.0.0 -m v1.0.0
+g -C "$d/return" push -q origin v1.0.0
 # alone: no remote at all.
 g init -q "$d/alone"
 g -C "$d/alone" commit -q --allow-empty -m init
@@ -210,6 +235,9 @@ check 0 'a worktree of a bare repository whose remote lacks the tag' "$d/layoutr
 check 0 'the bare repository of that worktree itself' "$d/layoutremote/.bare" "$delete_unpushed"
 check 2 'a worktree of a bare repository whose remote holds the tag' "$d/layoutremote/tree" "$delete_pushed"
 check 0 'a worktree of a non-bare repository without a remote' "$d/alone-tree" "$delete_unpushed"
+check 2 'a remote with its own service command' "$d/service" "$delete_pushed"
+check 2 'the same for the command a push starts' "$d/service2" "$delete_pushed"
+check 2 'a remote path with a carriage return that holds the tag' "$d/return" "$delete_pushed"
 check 2 'a remote that refuses access' "$d/denied" "$delete_unpushed"
 check 2 'a tag name that reads as an option' "$d/work" 'git tag -d v1.0.1 --no-such-option'
 check 2 'a remote URL that is the name of another remote' "$d/crossname" "$delete_pushed"
