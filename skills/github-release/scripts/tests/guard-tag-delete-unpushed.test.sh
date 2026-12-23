@@ -125,6 +125,25 @@ g -C "$d/slow" config core.sshCommand "exec sleep 20 #"
 # latin1: a byte in the configuration that is not UTF-8.
 g -C "$d/latin1" remote add origin "$d/origin.git"
 printf '[user]\n\tname = M\374ller\n' >> "$d/latin1/.git/config"
+# denied: a remote that ends the connection without a listing, as a server does
+# that refuses access.
+g init -q "$d/denied"
+g -C "$d/denied" commit -q --allow-empty -m init
+g -C "$d/denied" tag -a v1.0.1 -m v1.0.1
+g -C "$d/denied" remote add origin ssh://git@example.invalid/x.git
+g -C "$d/denied" config core.sshCommand "exit 255 #"
+# layout, layoutwtc, layoutremote: a bare repository with a linked worktree.
+# The first two have no remote, the second keeps core.bare in the bare
+# repository's own config.worktree; the third has origin, which holds v1.0.0.
+for repo in layout layoutwtc layoutremote; do
+  g clone -q --bare "$d/work" "$d/$repo/.bare"
+  g -C "$d/$repo/.bare" remote remove origin
+  g -C "$d/$repo/.bare" worktree add -q --detach "$d/$repo/tree"
+done
+g -C "$d/layoutwtc/.bare" config extensions.worktreeConfig true
+g -C "$d/layoutwtc/.bare" config --unset core.bare
+g -C "$d/layoutwtc/.bare" config --worktree core.bare true
+g -C "$d/layoutremote/.bare" remote add origin "$d/origin.git"
 # alone: no remote at all.
 g init -q "$d/alone"
 g -C "$d/alone" commit -q --allow-empty -m init
@@ -181,6 +200,12 @@ check 2 'a remote that does not answer' "$d/slow" "$delete_unpushed"
 check 2 'a pushed tag, with a configuration that is not UTF-8' "$d/latin1" "$delete_pushed"
 check 0 'an unpushed tag, with a configuration that is not UTF-8' "$d/latin1" "$delete_unpushed"
 check 2 'a bare repository without a remote' "$d/origin.git" "$delete_pushed"
+check 2 'a worktree of a bare repository without a remote' "$d/layout/tree" "$delete_unpushed"
+check 2 'the same with core.bare in config.worktree' "$d/layoutwtc/tree" "$delete_unpushed"
+check 0 'a worktree of a bare repository whose remote lacks the tag' "$d/layoutremote/tree" "$delete_unpushed"
+check 0 'the bare repository of that worktree itself' "$d/layoutremote/.bare" "$delete_unpushed"
+check 2 'a worktree of a bare repository whose remote holds the tag' "$d/layoutremote/tree" "$delete_pushed"
+check 2 'a remote that refuses access' "$d/denied" "$delete_unpushed"
 check 2 'a tag name that reads as an option' "$d/work" 'git tag -d v1.0.1 --no-such-option'
 check 2 'a remote URL that is the name of another remote' "$d/crossname" "$delete_pushed"
 # These three start in "alone", whose missing remote would allow anything: only

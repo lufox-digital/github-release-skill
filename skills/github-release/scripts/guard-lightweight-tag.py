@@ -418,6 +418,22 @@ def _remote_urls(directory: str, deadline: float):
     return list(dict.fromkeys(urls))
 
 
+def _belongs_to_non_bare_repository(directory: str, deadline: float) -> bool:
+    """Whether the repository behind DIRECTORY is certainly not a bare one.
+
+    A bare repository without a remote can be the place others push to, so its
+    tags may be published. In a linked worktree of a bare repository
+    "--is-bare-repository" answers false; asked in the common directory, it
+    answers for the repository.
+    """
+    common = _git(directory, ["rev-parse", "--git-common-dir"], deadline)
+    if not common or not common.strip():
+        return False
+    common_dir = os.path.join(directory, common.removesuffix("\n"))
+    bare = _git(common_dir, ["rev-parse", "--is-bare-repository"], deadline)
+    return bare is not None and bare.strip() == "false"
+
+
 def _deletion_is_unpublished(command: str, cwd) -> bool:
     """Whether "git tag -d" removes version tags that no remote holds.
 
@@ -428,8 +444,12 @@ def _deletion_is_unpublished(command: str, cwd) -> bool:
     to be pushed as it was). It is allowed only for the call shape
     _PLAIN_DELETION accepts, and only when every URL of _remote_urls
     answers "git ls-remote --tags" without any of the named tags. A URL that cannot be read, a URL or tag name that reads as an
-    option, a bare repository without a remote (others push to it), or a
-    working directory that is not given keeps it blocked.
+    option, a bare repository without a remote, also seen from one of its
+    worktrees, or a working directory that is not given keeps it blocked.
+
+    A bare repository that has a remote is judged by that remote alone. That
+    others also push to it leaves no certain sign in it, and a bare
+    repository with worktrees is a common local layout.
     """
     if not cwd or not os.path.isdir(cwd):
         return False
@@ -448,9 +468,7 @@ def _deletion_is_unpublished(command: str, cwd) -> bool:
     if urls is None:
         return False
     if not urls:
-        # A bare repository without a remote is one that others push to.
-        bare = _git(directory, ["rev-parse", "--is-bare-repository"], deadline)
-        return bare is not None and bare.strip() == "false"
+        return _belongs_to_non_bare_repository(directory, deadline)
     for url in urls:
         listed = _git(directory, ["ls-remote", "--tags", url, *refs], deadline)
         if listed is None or listed.strip():
