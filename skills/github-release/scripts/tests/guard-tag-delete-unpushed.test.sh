@@ -13,6 +13,9 @@ set -uo pipefail
 # An inherited repository location would send the fixture's commits, tags and
 # push into the caller's repository instead of the temporary ones.
 unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_NAMESPACE GIT_CONFIG_PARAMETERS
+# The guard reads the whole Git configuration, so a rule in the caller's own
+# (a pushInsteadOf, for example) would decide the cases.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TAG_GUARD="${1:-$HERE/../guard-lightweight-tag.py}"
@@ -148,6 +151,7 @@ g -C "$d/layoutremote/.bare" remote add origin "$d/origin.git"
 g init -q "$d/alone"
 g -C "$d/alone" commit -q --allow-empty -m init
 g -C "$d/alone" tag -a v1.0.1 -m v1.0.1
+g -C "$d/alone" worktree add -q --detach "$d/alone-tree"
 set +e
 
 delete_unpushed='git tag -d v1.0.1'
@@ -205,6 +209,7 @@ check 2 'the same with core.bare in config.worktree' "$d/layoutwtc/tree" "$delet
 check 0 'a worktree of a bare repository whose remote lacks the tag' "$d/layoutremote/tree" "$delete_unpushed"
 check 0 'the bare repository of that worktree itself' "$d/layoutremote/.bare" "$delete_unpushed"
 check 2 'a worktree of a bare repository whose remote holds the tag' "$d/layoutremote/tree" "$delete_pushed"
+check 0 'a worktree of a non-bare repository without a remote' "$d/alone-tree" "$delete_unpushed"
 check 2 'a remote that refuses access' "$d/denied" "$delete_unpushed"
 check 2 'a tag name that reads as an option' "$d/work" 'git tag -d v1.0.1 --no-such-option'
 check 2 'a remote URL that is the name of another remote' "$d/crossname" "$delete_pushed"

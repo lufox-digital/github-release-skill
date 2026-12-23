@@ -419,7 +419,7 @@ def _remote_urls(directory: str, deadline: float):
 
 
 def _belongs_to_non_bare_repository(directory: str, deadline: float) -> bool:
-    """Whether the repository behind DIRECTORY is certainly not a bare one.
+    """Whether Git calls the repository behind DIRECTORY not bare (core.bare).
 
     A bare repository without a remote can be the place others push to, so its
     tags may be published. In a linked worktree of a bare repository
@@ -506,7 +506,9 @@ def check_tag_invocation(segment: str, command: str = "", cwd=None) -> None:
             "Deleting a version tag is dangerous. Tags are immutable "
             "references that downstream consumers and CI pipelines depend on. "
             "A remote of this repository holds the tag, or that could not be "
-            "checked.",
+            "checked: an unreadable remote, a bare repository without a remote, "
+            "a pushInsteadOf rule, a remote without a URL or with a name other "
+            "than letters, digits, dot, dash and underscore.",
             "If the tag points to a bad commit, create a new patch "
             "release (vX.Y.Z+1) instead of deleting the existing tag. A tag "
             "that no remote holds may be deleted when the whole call is a plain "
