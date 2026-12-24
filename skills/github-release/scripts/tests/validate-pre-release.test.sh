@@ -6,12 +6,13 @@
 # The check used to ask `gh run list --limit 1` for the newest run of any
 # workflow on any branch, so a green run on a feature branch passed the gate
 # for a `main` whose own CI was red. It must grade the runs of the commit that
-# is about to be tagged (HEAD) on the branch the script runs on, and all of
-# them, not only the newest.
+# is about to be tagged (HEAD) on the branch the script runs on and in that
+# branch's merge queue, and all of them, not only the newest. A failed run
+# counts until a later run of the same workflow succeeds.
 #
 # `gh` is stubbed. Like gh, `run list` honours --branch, --commit and --limit
 # and applies the --jq filter with real jq, so a lookup that does not pin the
-# branch and commit sees the foreign runs, newest first.
+# commit sees the foreign runs, newest first.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -67,8 +68,9 @@ run_ci() {
     | grep 'CI checks passing'
 }
 
-run() { # run <branch> <sha> <workflow> <status> <conclusion>
-  printf '{"headBranch":"%s","headSha":"%s","workflowName":"%s","status":"%s","conclusion":"%s"}' "$@"
+run() { # run <branch> <sha> <workflow> <status> <conclusion> [hour]
+  printf '{"headBranch":"%s","headSha":"%s","workflowName":"%s","status":"%s","conclusion":"%s","startedAt":"2026-12-01T%s:00:00Z","workflowDatabaseId":%s}' \
+    "${@:1:5}" "${6:-10}" "$(cksum <<<"$3" | cut -d' ' -f1)"
 }
 
 # The real shape: a feature branch finished green after main's CI went red.
@@ -98,6 +100,46 @@ many=$(run main "$head_sha" CI completed success)
 for _ in $(seq 2 500); do many="$many,$(run main "$head_sha" CI completed success)"; done
 check "a run list cut at the limit is not a pass" \
   "may be truncated" "$(run_ci "[$many,$main_red]")"
+
+# The merge queue runs the commit on its own branch, before the push to main.
+queue=gh-readonly-queue/main/pr-7-3333333333333333333333333333333333333333
+queue_red=$(run "$queue" "$head_sha" CI completed failure 09)
+queue_ok=$(run "$queue" "$head_sha" CI completed success 09)
+push_skipped=$(run main "$head_sha" CI completed skipped)
+check "a failed queue run fails although the push run skipped" \
+  "FAIL  CI checks passing (${head_sha:0:7} on main: CI=failure)" "$(run_ci "[$push_skipped,$queue_red]")"
+check "a green queue run with a skipped push run passes" \
+  "PASS  CI checks passing (2 run(s)" "$(run_ci "[$push_skipped,$queue_ok]")"
+check "a queue run in progress is not a pass" \
+  "WARN  CI checks passing (1 of 2" \
+  "$(run_ci "[$push_skipped,$(run "$queue" "$head_sha" CI in_progress '' 09)]")"
+
+# Only a later success of the same workflow clears a failure.
+push_ok=$(run main "$head_sha" CI completed success)
+check "a later green run of the same workflow clears the failure" \
+  "PASS  CI checks passing" "$(run_ci "[$push_ok,$queue_red]")"
+check "a later green run of another workflow does not" \
+  "CI=failure" "$(run_ci "[$main_ok,$queue_red]")"
+check "an earlier green run does not clear a later failure" \
+  "CI=failure" "$(run_ci "[$main_red,$queue_ok]")"
+check "a workflow that failed twice is named once" \
+  "(${head_sha:0:7} on main: CI=failure)" "$(run_ci "[$main_red,$queue_red]")"
+
+# Runs of a tag, or of another branch's queue, neither count nor clear.
+tag_red=$(run v1.2.3 "$head_sha" Release completed failure)
+tag_ok=$(run v1.2.3 "$head_sha" CI completed success 11)
+other_queue_red=$(run gh-readonly-queue/main-2/pr-8-4444444444444444444444444444444444444444 \
+  "$head_sha" CI completed failure 09)
+check "a failed push run of a tag on HEAD does not count" \
+  "PASS  CI checks passing (1 run(s)" "$(run_ci "[$tag_red,$main_ok]")"
+check "a failed run in the queue of another branch does not count" \
+  "PASS  CI checks passing (1 run(s)" "$(run_ci "[$main_ok,$other_queue_red]")"
+check "a later green run of a tag does not clear a failure" \
+  "CI=failure" "$(run_ci "[$tag_ok,$main_red]")"
+
+# The limit applies to the fetched list, before other branches are left out.
+check "a list cut at the limit is not a pass when some runs are left out" \
+  "may be truncated" "$(run_ci "[$tag_ok,$many]")"
 
 # A failed lookup must not read as "there are no runs".
 check "a failed lookup says so" \

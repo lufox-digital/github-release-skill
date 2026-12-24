@@ -170,20 +170,38 @@ fi
 echo ""
 echo "CI status:"
 if command -v gh &>/dev/null; then
-    # Grade every run of the commit that gets tagged (HEAD) on this branch.
-    # An unpinned `gh run list --limit 1` returns the newest run of any
-    # workflow on any branch, so a green feature branch passed a red main.
+    # Grade the runs of the commit that gets tagged (HEAD) on the current
+    # branch and in its merge queue: the queue tests that commit on
+    # gh-readonly-queue/<branch>/..., and the push run that follows may skip
+    # what the queue run tested. Without --commit, a green feature branch would
+    # pass a red main. Runs of a tag or another branch do not count: a failed
+    # release run of an earlier tag on HEAD says nothing about the branch.
     head_sha=$(git rev-parse HEAD 2>/dev/null || true)
     ci_limit=500
-    ok='(.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral")'
-    if ci_summary=$(gh run list --branch "$current_branch" --commit "$head_sha" --limit "$ci_limit" \
-            --json workflowName,status,conclusion \
-            --jq "[length,
-                   ([.[] | select(.status != \"completed\")] | length),
-                   ([.[] | select(.status == \"completed\" and ($ok | not))
-                         | .workflowName + \"=\" + .conclusion] | join(\", \"))] | @tsv" \
-            2>/dev/null); then
-        IFS=$'\t' read -r ci_total ci_pending ci_failed <<<"$ci_summary"
+    # A failed run counts until a later run of the same workflow succeeds. A
+    # skipped run tested nothing, so it does not replace a failure. Runs are
+    # compared, not jobs: a later run that succeeded with some jobs skipped
+    # clears a failure of those jobs too.
+    # shellcheck disable=SC2016  # $runs and $r are jq variables
+    ci_filter='
+        def ok: .conclusion | IN("success", "skipped", "neutral");
+        length as $fetched
+        | map(select(.headBranch == env.CI_BRANCH
+                     or (.headBranch | startswith("gh-readonly-queue/" + env.CI_BRANCH + "/")))) as $runs
+        | [$fetched,
+           ($runs | length),
+           ([$runs[] | select(.status != "completed")] | length),
+           ([$runs[] | select(.status == "completed" and (ok | not))
+                     | . as $r
+                     | select(any($runs[]; .workflowDatabaseId == $r.workflowDatabaseId
+                                           and .conclusion == "success"
+                                           and .startedAt > $r.startedAt) | not)
+                     | .workflowName + "=" + .conclusion] | unique | join(", "))]
+        | @tsv'
+    if ci_summary=$(CI_BRANCH="$current_branch" gh run list --commit "$head_sha" --limit "$ci_limit" \
+            --json workflowName,workflowDatabaseId,headBranch,status,conclusion,startedAt \
+            --jq "$ci_filter" 2>/dev/null); then
+        IFS=$'\t' read -r ci_fetched ci_total ci_pending ci_failed <<<"$ci_summary"
         where="${head_sha:0:7} on ${current_branch}"
         if [[ -n "$ci_failed" ]]; then
             check "FAIL" "CI checks passing" "${where}: ${ci_failed}"
@@ -191,9 +209,9 @@ if command -v gh &>/dev/null; then
             check "WARN" "CI checks passing" "no workflow runs for ${where} — pushed yet?"
         elif [[ "$ci_pending" != 0 ]]; then
             check "WARN" "CI checks passing" "${ci_pending} of ${ci_total} run(s) for ${where} not finished"
-        elif (( ci_total >= ci_limit )); then
+        elif (( ci_fetched >= ci_limit )); then
             # The list may be cut at the limit, so an unseen run could be red.
-            check "WARN" "CI checks passing" "${ci_total} run(s) for ${where} — list may be truncated at ${ci_limit}"
+            check "WARN" "CI checks passing" "${ci_fetched} run(s) for ${where} — list may be truncated at ${ci_limit}"
         else
             check "PASS" "CI checks passing" "${ci_total} run(s) for ${where}"
         fi

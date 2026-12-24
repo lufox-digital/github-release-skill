@@ -139,7 +139,10 @@ newline, waits for the next real release. If the previous release went out
 less than an hour ago, add the new change to the next one instead of cutting
 another. The green-CI precondition is checked by
 `scripts/validate-pre-release.sh` ("CI checks passing"): a failed run of HEAD
-fails it, while unfinished or missing runs only warn.
+on the current branch or in its merge queue fails it unless a later run of the
+same workflow succeeded; a skipped run clears nothing. The check compares runs,
+not jobs, so a later run that succeeded with some jobs skipped clears a failure
+of those jobs too. Unfinished or missing runs only warn.
 
 ### Phase 2: Review and Merge
 
