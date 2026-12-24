@@ -1,1 +1,0 @@
-- Release flow step 6 checks the tagger identity before `git tag -s`, because a repository's own `user.email` overrides the global one.

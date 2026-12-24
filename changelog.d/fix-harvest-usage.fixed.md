@@ -1,1 +1,0 @@
-- `harvest-contributors.sh` prints its usage line when it gets an unknown argument, and `--help` prints that line instead of a header excerpt.
