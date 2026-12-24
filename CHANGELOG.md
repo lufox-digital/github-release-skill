@@ -14,6 +14,18 @@ their notes were not backfilled here rather than reconstructed after the fact.
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-12-24
+
+### Added
+
+- Release flow step 6 checks the tagger identity before `git tag -s`, because a repository's own `user.email` overrides the global one.
+
+### Fixed
+
+- `harvest-contributors.sh` prints its usage line when it gets an unknown argument, and `--help` prints that line instead of a header excerpt.
+- `validate-pre-release.sh` grades the CI runs of HEAD on the current branch and in its merge queue, so a workflow run that failed in the queue (`gh-readonly-queue/<branch>/…`) fails "CI checks passing" when the push run of that workflow was skipped or never started. A failed run now counts until a later run of the same workflow on the same commit succeeds; a skipped run clears nothing.
+- The tag guard lets `git tag -d vX.Y.Z` through when no remote of the repository holds the tag, so a tag with a wrong tagger or commit can be redone before the push. Only a call that is nothing but a plain `git [-C <dir>] tag -d <names>` qualifies; a tag a remote holds, a remote that cannot be read, a bare repository without a remote, and every other call shape that names a version tag (a second command, a quote, a `-c` option) stay blocked. As before, a tag name that comes only from a variable is not recognised.
+
 ## [1.7.3] - 2026-12-20
 
 ### Added
@@ -349,7 +361,8 @@ their notes were not backfilled here rather than reconstructed after the fact.
   ([#92](https://github.com/netresearch/github-release-skill/issues/92)).
 - The `netresearch/skill-repo-skill` pre-commit hook moves to v2.0.1.
 
-[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.7.3...HEAD
+[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.7.4...HEAD
+[1.7.4]: https://github.com/netresearch/github-release-skill/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/netresearch/github-release-skill/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/netresearch/github-release-skill/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/netresearch/github-release-skill/compare/v1.7.0...v1.7.1
