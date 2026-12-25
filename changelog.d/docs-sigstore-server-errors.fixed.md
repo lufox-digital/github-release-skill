@@ -1,1 +1,0 @@
-- `references/recovery-procedures.md` no longer advises to pin the reusable workflows of the organisation; they are called at `@main`.
