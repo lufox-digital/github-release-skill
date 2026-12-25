@@ -1,0 +1,1 @@
+- `references/release-process.md`: while reconciling the changelog, ask for every promise under which condition it does not hold, and give a second reader the same question.
