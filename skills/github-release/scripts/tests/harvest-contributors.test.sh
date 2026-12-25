@@ -76,6 +76,13 @@ usage_line='usage: harvest-contributors.sh --from <tag> --to <tag> [-R|--repo ow
 check "positional tags print the usage"   "$usage_line" \
   "$(bash "$HERE/../harvest-contributors.sh" v1.0.0 v1.1.0 2>&1 >/dev/null | tail -1)"
 check "--help prints the usage"           "$usage_line" "$(bash "$HERE/../harvest-contributors.sh" --help)"
+status() { # exit status of the script for these arguments
+  bash "$HERE/../harvest-contributors.sh" "$@" >/dev/null 2>&1
+  printf '%s' "$?"
+}
+check "--help exits 0"                    "0" "$(status --help)"
+check "positional tags exit 2"            "2" "$(status v1.0.0 v1.1.0)"
+check "an unknown flag exits 2"           "2" "$(status --nope x)"
 
 # --- a range with no human author -------------------------------------------
 # `local -A CODE` without `=()` is unbound under `set -u` in bash 4.4 to 5.3,
