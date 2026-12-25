@@ -47,8 +47,9 @@ of steps 10-11 has nothing to trigger — provision the pipeline as part of the
 release branch:
 
 - **Port the workflow from a sibling repo** of the same ecosystem when one
-  exists (same org, same reusable workflow), pinning `uses:` refs the same way
-  the repo's `ci.yml` does (full commit SHA where that is the convention).
+  exists (same org, same reusable workflow). Reusable workflows of the own
+  organisation stay on `@main`; pin third-party actions the same way the
+  repo's `ci.yml` does (full commit SHA where that is the convention).
 - **Probe the publication targets before enabling their verifiers.** A
   verification job for a registry the package is not on polls until failure:
 

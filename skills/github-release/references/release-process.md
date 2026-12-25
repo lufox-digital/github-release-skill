@@ -276,6 +276,20 @@ Extension Manager or TER install accepts nr_vault 0.16" was overtaken by a PR
 merged after the release branch was cut that requires nr-vault 1.1. Neither the
 missing-entry diff above nor any CI check flags such an entry.
 
+**Look for the condition an entry leaves out.** An entry can be true on the
+normal path and false on another. For every sentence that promises something,
+above all one with "every", "never", "only" or "no longer", open the code and
+ask: with which setting, input, directory or job type, or after which earlier
+failure does this not hold? Name that condition in the entry, or narrow the
+sentence. When a second reader checks the text, put this question into the
+brief in these words, because the question whether an entry is true gets
+answered on the normal path. Observed on the seven release pull requests that
+one session opened from 2026-12-22 to 2026-12-24: a reviewer bot found one to
+four such entries in each, 14 in all, although a second reader had the task to
+check the text of four of them. One example is "An outage then locks nobody
+out" (lufox-digital/simple-ldap-go#331), which holds only when the application
+calls `RecordAborted`.
+
 The tag MUST be:
 - **Annotated** (`-a` or `-s`), never lightweight
 - **Signed** (`-s` for GPG/SSH signing) — required for SLSA L1+
