@@ -14,6 +14,20 @@ their notes were not backfilled here rather than reconstructed after the fact.
 
 ## [Unreleased]
 
+## [1.7.5] - 2026-12-26
+
+### Added
+
+- `references/release-process.md`: while reconciling the changelog, ask for every promise under which condition it does not hold, and give a second reader, where one checks the text, the same question.
+
+### Changed
+
+- `references/recovery-procedures.md`: a server error (5xx) of Sigstore in the signing or publish step gets the same recovery as the Rekor 409, a re-run of the failed job, after a check that no release was published.
+
+### Fixed
+
+- `references/recovery-procedures.md` no longer advises to pin the reusable workflows of the organisation; they are called at `@main`.
+
 ## [1.7.4] - 2026-12-24
 
 ### Added
@@ -361,7 +375,8 @@ their notes were not backfilled here rather than reconstructed after the fact.
   ([#92](https://github.com/netresearch/github-release-skill/issues/92)).
 - The `netresearch/skill-repo-skill` pre-commit hook moves to v2.0.1.
 
-[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.7.4...HEAD
+[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.7.5...HEAD
+[1.7.5]: https://github.com/netresearch/github-release-skill/compare/v1.7.4...v1.7.5
 [1.7.4]: https://github.com/netresearch/github-release-skill/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/netresearch/github-release-skill/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/netresearch/github-release-skill/compare/v1.7.1...v1.7.2
