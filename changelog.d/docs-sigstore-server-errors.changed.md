@@ -1,0 +1,1 @@
+- `references/recovery-procedures.md`: a server error (5xx) of Sigstore in the signing or publish step gets the same recovery as the Rekor 409, a re-run of the failed job, after a check that no release was published.

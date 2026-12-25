@@ -134,10 +134,10 @@ gh api "repos/org/.github/contents/.github/workflows?ref=main" --jq '.[].name' |
 3. After it publishes, overhaul notes with `gh release edit vX.Y.Z --notes-file …`
    and do **not** re-run the workflow (it regenerates the body).
 
-**Prevention**: prefer pinning org reusables to a tag/SHA over `@main`, or run a
-periodic template-drift check so a removed reusable surfaces before a release.
+**Prevention**: run a periodic template-drift check so a removed reusable surfaces
+before a release. Organisation reusables stay on `@main`; do not pin them.
 
-## Sigstore/Rekor 409 on Checksum Signing
+## Sigstore/Rekor 409 or 5xx in the Signing Step
 
 **Symptom**: The release workflow's signing/attestation step (cosign / sigstore) fails with:
 
@@ -156,6 +156,8 @@ gh run rerun <run-id> --repo <owner>/<repo> --failed
 ```
 
 `--failed` re-runs only the failed jobs. This is safe: it creates no new tag and there is no published release/notes to clobber yet. In a 19-repo bulk release this hit roughly 3 repos; every re-run published cleanly on the second attempt.
+
+**A server error of Sigstore gets the same recovery.** A 5xx answer from `rekor.sigstore.dev` or another Sigstore host in the signing or publish step is an outage of that service. Before the re-run, check with `gh release view vX.Y.Z --repo <owner>/<repo>` that the failed job published no release. Observed 2026-12-24 on lufox-digital/ldap-manager v1.11.0: the job `Atomic publish` failed with a 502 from `rekor.sigstore.dev`, and `gh run rerun --failed` published the release.
 
 ## Lightweight Tag Already Pushed
 
