@@ -1,2 +1,0 @@
-- `validate-pre-release.sh` counts the characters of the changelog section of a TYPO3 extension and warns above 1,900, where `publish-to-ter.yml` cuts the TER upload comment without a message.
-- `references/typo3-ter-publishing.md` names the sources of the upload comment in their order, and says that the TER API answers 500 to a request without an `Accept` header.

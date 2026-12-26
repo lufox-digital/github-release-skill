@@ -1,1 +1,0 @@
-- `templates/ter-publish.yml` and the example in `references/ter-republish.md` require the release tag as an input and upload its files. Without `ref`, the workflow uploaded the files of the branch, which can differ from the release.
