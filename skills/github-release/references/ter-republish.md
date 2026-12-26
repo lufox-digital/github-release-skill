@@ -8,20 +8,14 @@ Repository (TER) needs a re-upload but the Git tag is fine as-is.
 
 ## When to Use
 
-You need to re-push to TER but NOT re-tag when:
+You need to re-push to TER but NOT re-tag when the initial
+`tailor ter:publish` failed transiently (idle timeout, TER API hiccup), the
+version is not on TER, and the tag and the GitHub release are correct. For a
+version that is on TER, see *Leave the Upload Comment of a Published Version*.
 
-- **Release notes were edited after the initial publish** — TER's upload
-  comment is built from the GitHub release body, so editing the release
-  on GitHub doesn't automatically refresh TER. A re-publish does.
-- **The initial `tailor ter:publish` failed transiently** (idle timeout,
-  TER API hiccup) but the tag is already pushed and the GitHub release
-  is already created correctly.
-- **A TER-only fix** (e.g. a broken upload comment from a previous
-  release workflow version) without introducing a new version.
-
-Re-tagging (delete tag, re-create, push) is NOT appropriate in any of
-these cases — the tag itself is already correct and immutable releases
-will refuse a second publish attempt on the same tag name anyway.
+Re-tagging (delete tag, re-create, push) is NOT appropriate in this case —
+the tag itself is already correct and immutable releases will refuse a second
+publish attempt on the same tag name anyway.
 
 ## The `workflow_dispatch`-Only Caller Pattern
 
@@ -54,7 +48,7 @@ jobs:
 ```
 
 That is the whole file, and on a project with no exclude list of its own it
-carries no inputs at all.
+carries no inputs at all. It uploads a version that is not on TER yet.
 
 **A note on `TYPO3_EXTENSION_KEY`.** Older caller workflows (including
 the `release-typo3.yml` template shipped alongside this reference) pass
@@ -92,13 +86,19 @@ when invoked from a branch ref.
 
 ## What Gets Re-Published
 
-The shared workflow produces identical output between the tag-triggered
-`release.yml` and the manual `ter-publish.yml`:
+The tag-triggered `release.yml` and the manual `ter-publish.yml` run the same
+steps, each on the commit that it checks out:
 
 1. Reads `ext_emconf.php` version (say `1.1.1`)
 2. Finds matching release — `v1.1.1` or `1.1.1`
-3. Fetches the release body via `gh release view`
-4. Strips HTML, truncates to ~1900 chars using codepoint-aware slicing
+3. Takes the upload comment from the section of the version in the
+   `CHANGELOG.md` of the checked-out commit: the tag in a release run, the
+   head of the branch with `--ref main`. Without a section, it takes the
+   release notes of the caller, then the release body (`gh release view`),
+   then the commit subjects
+4. Keeps the first 1,900 characters of that Markdown text, renders them as
+   plain text and appends the link to the releases; see
+   `typo3-ter-publishing.md` for the check of the length before the tag
 5. Calls `tailor ter:publish --comment="$COMMENT" "$VERSION"` — with
    `=`, so a comment starting with `-` stays the value instead of being
    parsed as an option
@@ -106,6 +106,16 @@ The shared workflow produces identical output between the tag-triggered
 TER accepts re-uploads of the same version number — the upload comment
 simply gets overwritten. This is the documented behaviour of the
 `POST /extension/{key}/{version}` endpoint.
+
+## Leave the Upload Comment of a Published Version
+
+Do not correct a cut or wrong upload comment of a version that TER already has.
+Keep the section of the next release within the limit instead. TER changes the
+comment only together with a new upload of the ZIP, so a correction replaces the
+files of a published version. The input `force-republish` of `publish-to-ter.yml`
+does that with the files of the checked-out commit, and `main` often has other
+files than the release under the same version number. Without that input, the
+workflow skips the version. Ask the maintainer when a comment must change.
 
 ## Triggering From the CLI
 
@@ -222,7 +232,8 @@ for a metadata mistake.
 
 What TER *does* allow, and Packagist does not, is re-publishing the same
 version: a second `tailor ter:publish` for an existing version overwrites the
-upload (this is what the `workflow_dispatch` caller above is for). So the two
+upload. The `workflow_dispatch` caller above skips such a version; only the
+input `force-republish` of `publish-to-ter.yml` uploads it again. So the two
 registries fail in opposite directions after a bad release — TER can be
 corrected in place, Packagist cannot but can soft-delete a version
 (`immutable-releases.md`). Neither situation is improved by touching the tag.

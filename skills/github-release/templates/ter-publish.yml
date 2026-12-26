@@ -1,6 +1,6 @@
 # Optional companion to release-typo3.yml — add this file ONLY if you need
-# to re-push to TER without re-tagging (e.g. after editing release notes on
-# GitHub, or after a transient tailor / TER API failure).
+# to re-push to TER without re-tagging after a transient tailor / TER API
+# failure. It skips a version that TER already has.
 #
 # Triggered manually via:
 #     gh workflow run ter-publish.yml --ref <branch>
