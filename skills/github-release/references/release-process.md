@@ -140,9 +140,9 @@ less than an hour ago, add the new change to the next one instead of cutting
 another. The green-CI precondition is checked by
 `scripts/validate-pre-release.sh` ("CI checks passing"): a failed run of HEAD
 on the current branch or in its merge queue fails it unless a later run of the
-same workflow succeeded; a skipped run clears nothing. The check compares runs,
-not jobs, so a later run that succeeded with some jobs skipped clears a failure
-of those jobs too. Unfinished or missing runs only warn.
+same workflow succeeded and ran the failed job again with success; a skipped run
+or a skipped job clears nothing. Unfinished or missing runs, a failed run
+without a failed job, and runs whose jobs cannot be read only warn.
 
 ### Phase 2: Review and Merge
 

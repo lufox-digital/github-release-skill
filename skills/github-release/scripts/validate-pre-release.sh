@@ -179,9 +179,9 @@ if command -v gh &>/dev/null; then
     head_sha=$(git rev-parse HEAD 2>/dev/null || true)
     ci_limit=500
     # A failed run counts until a later run of the same workflow succeeds. A
-    # skipped run tested nothing, so it does not replace a failure. Runs are
-    # compared, not jobs: a later run that succeeded with some jobs skipped
-    # clears a failure of those jobs too.
+    # skipped run tested nothing, so it does not replace a failure. The fourth
+    # field lists each failed run with its later successes, because those runs
+    # may have skipped the job that failed; the loop below compares the jobs.
     # shellcheck disable=SC2016  # $runs and $r are jq variables
     ci_filter='
         def ok: .conclusion | IN("success", "skipped", "neutral");
@@ -196,15 +196,44 @@ if command -v gh &>/dev/null; then
                      | select(any($runs[]; .workflowDatabaseId == $r.workflowDatabaseId
                                            and .conclusion == "success"
                                            and .startedAt > $r.startedAt) | not)
-                     | .workflowName + "=" + .conclusion] | unique | join(", "))]
+                     | .workflowName + "=" + .conclusion] | unique | join(", ")),
+           ([$runs[] | select(.status == "completed" and (ok | not))
+                     | . as $r
+                     | [$runs[] | select(.workflowDatabaseId == $r.workflowDatabaseId
+                                         and .conclusion == "success"
+                                         and .startedAt > $r.startedAt)]
+                     | select(length > 0)
+                     | "\($r.databaseId):\(map(.databaseId | tostring) | join(","))"] | join(" "))]
         | @tsv'
     if ci_summary=$(CI_BRANCH="$current_branch" gh run list --commit "$head_sha" --limit "$ci_limit" \
-            --json workflowName,workflowDatabaseId,headBranch,status,conclusion,startedAt \
+            --json databaseId,workflowName,workflowDatabaseId,headBranch,status,conclusion,startedAt \
             --jq "$ci_filter" 2>/dev/null); then
-        IFS=$'\t' read -r ci_fetched ci_total ci_pending ci_failed <<<"$ci_summary"
+        IFS=$'\t' read -r ci_fetched ci_total ci_pending ci_failed ci_cleared <<<"${ci_summary//$'\t\t'/$'\t-\t'}"
+        [[ "$ci_failed" == - ]] && ci_failed=""
+        ci_unread=""
+        for pair in $ci_cleared; do
+            # Jobs that failed in the first run and succeeded in none of the later ones.
+            if red=$(gh run view "${pair%%:*}" --json jobs \
+                       --jq '.jobs[] | select(.conclusion | IN("success", "skipped", "neutral") | not) | .name' 2>/dev/null) \
+               && green=$(for later in $(tr ',' ' ' <<<"${pair##*:}"); do
+                       gh run view "$later" --json jobs \
+                           --jq '.jobs[] | select(.conclusion == "success") | .name' 2>/dev/null || exit 1
+                   done); then
+                # A run that failed before any job started names no job to compare.
+                [[ -n "$red" ]] || ci_unread="${pair%%:*}"
+                while IFS= read -r job; do
+                    [[ -z "$job" ]] || grep -qxF -- "$job" <<<"$green" \
+                        || ci_failed="${ci_failed:+$ci_failed, }$job=failed, then not run again"
+                done <<<"$red"
+            else
+                ci_unread="${pair%%:*}"
+            fi
+        done
         where="${head_sha:0:7} on ${current_branch}"
         if [[ -n "$ci_failed" ]]; then
             check "FAIL" "CI checks passing" "${where}: ${ci_failed}"
+        elif [[ -n "$ci_unread" ]]; then
+            check "WARN" "CI checks passing" "failed run ${ci_unread} names no failed job, or the jobs could not be read"
         elif [[ "${ci_total:-0}" == 0 ]]; then
             check "WARN" "CI checks passing" "no workflow runs for ${where} — pushed yet?"
         elif [[ "$ci_pending" != 0 ]]; then
