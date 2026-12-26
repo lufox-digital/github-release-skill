@@ -44,6 +44,19 @@ check "different versions fail" 1 "$rc"
 
 run --no-such-option
 check "an unknown option is refused" 2 "$rc"
+run --version-sync-only --before-tag 1.2.3
+check "two modes are refused" 2 "$rc"
+run --before-tag 1.2.3 --no-such-option
+check "an unknown option after the version is refused" 2 "$rc"
+
+# Without the script that finds the version files, nothing is compared, and
+# GR-7 would read exit 0 as agreement. The two versions differ here.
+mkdir -p "$work/vendor/bin"
+cp "$SCRIPT" "$work/vendor/bin/"
+out=$(cd "$work" && bash vendor/bin/validate-pre-release.sh --version-sync-only 2>&1); rc=$?
+check "a copy without detect-ecosystem.sh does not report agreement" 1 "$rc"
+check "it names the missing file" 1 "$(grep -c 'FAIL.*detect-ecosystem.sh' <<<"$out")"
+rm "$work/vendor/bin/validate-pre-release.sh"
 
 # The checkpoint must call the script with an option that it knows.
 option=$(grep -oE 'validate-pre-release\.sh --[a-z-]+' "$CHECKPOINTS" | head -1 | cut -d' ' -f2)

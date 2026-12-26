@@ -23,11 +23,15 @@ version_sync_only=0
 case "${1:-}" in
     "") ;;
     --before-tag)
-        before_tag="${2:-}"
+        (($# == 2)) || usage
+        before_tag="$2"
         before_tag="${before_tag#v}"
         [[ "$before_tag" =~ ^[0-9]+\.[0-9]+ ]] || usage
         ;;
-    --version-sync-only) version_sync_only=1 ;;
+    --version-sync-only)
+        (($# == 1)) || usage
+        version_sync_only=1
+        ;;
     *) usage ;;
 esac
 
@@ -89,7 +93,12 @@ if [[ -x "${SCRIPT_DIR}/detect-ecosystem.sh" ]]; then
     done < <("${SCRIPT_DIR}/detect-ecosystem.sh" 2>/dev/null)
 fi
 
-if ((${#versions[@]} == 0)); then
+if [[ ! -x "${SCRIPT_DIR}/detect-ecosystem.sh" ]]; then
+    # Nothing was compared, and the caller of --version-sync-only reads the exit code.
+    status=WARN
+    ((version_sync_only)) && status=FAIL
+    check "$status" "Version files detected" "detect-ecosystem.sh is missing next to this script"
+elif ((${#versions[@]} == 0)); then
     check "WARN" "Version files detected" "no version files found"
 else
     # Check all versions are the same
