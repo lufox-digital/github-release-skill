@@ -14,8 +14,9 @@ CHECKPOINTS="$HERE/../../checkpoints.yaml"
 fail=0
 
 check() { # check <name> <expected> <actual>
-  if [ "$2" = "$3" ]; then printf 'ok   - %s\n' "$1"; else
-    printf 'FAIL - %s: expected [%s], got [%s]\n' "$1" "$2" "$3"; fail=1; fi
+  local name="$1" expected="$2" actual="$3"
+  if [[ "$expected" == "$actual" ]]; then printf 'ok   - %s\n' "$name"; else
+    printf 'FAIL - %s: expected [%s], got [%s]\n' "$name" "$expected" "$actual"; fail=1; fi
 }
 
 work=$(mktemp -d)
