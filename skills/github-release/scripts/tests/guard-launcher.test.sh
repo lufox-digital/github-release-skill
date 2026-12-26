@@ -169,7 +169,7 @@ for round in first second; do
   start=$(date +%s)
   printf '%s' "$(payload_for 'ls -la')" |
     CLAUDE_PLUGIN_ROOT="$ROOT" UV_CACHE_DIR="$d/cache" TMPDIR="$d" \
-      UV_DEFAULT_INDEX=http://10.255.255.1/simple sh -c "$REL_CMD" >/dev/null 2>&1
+      UV_DEFAULT_INDEX=https://10.255.255.1/simple sh -c "$REL_CMD" >/dev/null 2>&1
   got=$?
   secs=$(($(date +%s) - start))
   limit=8
