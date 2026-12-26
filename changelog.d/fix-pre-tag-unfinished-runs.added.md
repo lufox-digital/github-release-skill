@@ -1,1 +1,2 @@
 - `validate-pre-release.sh --before-tag X.Y.Z` checks the merged release commit directly before the tag: `CHANGELOG.md` needs the section of that version instead of `[Unreleased]` content, and CI results that cannot be read fail. The release flow runs it in step 6
+- step 5 of the release flow sends a TYPO3 extension whose service arguments changed since the last tag through the update test of the typo3-testing skill

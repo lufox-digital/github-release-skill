@@ -93,7 +93,9 @@ grep -rln "on:" .github/workflows | xargs grep -ln "release:" ; grep -rn "gh rel
    a unit test caught the SECURITY.md table, and a reviewer bot caught README
    and installation page still naming the old floor.
 8. Commit: "chore: prepare release vX.Y.Z"
-9. Push branch and open PR
+9. Push branch and open PR; for a TYPO3 extension whose service arguments changed
+   since the last tag, as a draft until the update test of the typo3-testing
+   skill has passed
 ```
 
 #### Issue Gate (Step 0) — Never tag over an untriaged known issue

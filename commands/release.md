@@ -126,6 +126,12 @@ Push the release branch to the remote and create a pull request targeting the ma
 branch. The PR title should be `chore(release): vX.Y.Z` and the body should
 summarize the version changes.
 
+For a TYPO3 extension whose service arguments changed since the last tag
+(constructors, factory methods, `Configuration/Services.yaml` or `Services.php`),
+create it with `gh pr create --draft`, run the update test of the `typo3-testing`
+skill (its reference *Update From the Last Release*), and mark the pull request as
+ready only when the test has passed.
+
 When the repository has a pull request template (`pull_request_template.md` in
 any letter case, or a `PULL_REQUEST_TEMPLATE/` directory, in `.github/`, `docs/`
 or the repository root), write the body in its sections: fill a test-plan section with the checks you ran locally and
