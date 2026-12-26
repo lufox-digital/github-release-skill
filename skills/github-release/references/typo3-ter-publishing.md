@@ -442,8 +442,8 @@ jobs:
 ```
 
 A republish has to pass the same value. The `workflow_dispatch` caller
-in `ter-republish.md` takes no inputs, and dispatching that one repacks
-the unfiltered set over a correct upload.
+in `ter-republish.md` has the line as a comment: uncomment it, or the run
+packs the unfiltered set.
 
 *Observed 2026-09-03 on `netresearch/t3x-nr-temporal-cache` 0.9.0 — 176
 zip entries, 15 of the 26 `export-ignore`d paths among them.*

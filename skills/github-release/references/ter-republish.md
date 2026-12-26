@@ -10,8 +10,11 @@ Repository (TER) needs a re-upload but the Git tag is fine as-is.
 
 You need to re-push to TER but NOT re-tag when the initial
 `tailor ter:publish` failed transiently (idle timeout, TER API hiccup), the
-version is not on TER, and the tag and the GitHub release are correct. For a
-version that is on TER, see *Leave the Upload Comment of a Published Version*.
+version is not on TER, and the tag and the GitHub release are correct. Re-run
+the failed job of the release run first (`gh run rerun <run-id> --failed`): it
+uploads the files of the tag. Use the caller below when that run cannot be
+re-run. For a version that is on TER, see *Leave the Upload Comment of a
+Published Version*.
 
 Re-tagging (delete tag, re-create, push) is NOT appropriate in this case —
 the tag itself is already correct and immutable releases will refuse a second
@@ -28,6 +31,11 @@ name: Publish to TER (manual)
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose files are uploaded, for example v1.2.3
+        required: true
+        type: string
 
 permissions: {}
 
@@ -38,17 +46,20 @@ jobs:
       contents: read
     secrets:
       TYPO3_TER_ACCESS_TOKEN: ${{ secrets.TYPO3_TER_ACCESS_TOKEN }}
-    # Uncomment on a project that ships its own exclude list. tailor zips the
-    # WORKING DIRECTORY and never reads .gitattributes, so `export-ignore` does
-    # not reach the TER artifact — this input is the only way to keep files out
-    # of it. Leave it off otherwise: the shared workflow fails the job when the
-    # path does not exist in the checkout.
-    # with:
-    #   exclude-from-packaging: conf/ExcludeFromPackaging.php
+    with:
+      # Without `ref`, the workflow uploads the files of the branch.
+      ref: ${{ inputs.tag }}
+      # Uncomment on a project that ships its own exclude list. tailor zips the
+      # WORKING DIRECTORY and never reads .gitattributes, so `export-ignore` does
+      # not reach the TER artifact — this input is the only way to keep files out
+      # of it. Leave it off otherwise: the shared workflow fails the job when the
+      # path does not exist in the checkout.
+      # exclude-from-packaging: conf/ExcludeFromPackaging.php
 ```
 
-That is the whole file, and on a project with no exclude list of its own it
-carries no inputs at all. It uploads a version that is not on TER yet.
+That is the whole file. It uploads a version that is not on TER yet, with the
+files of the tag. After a release, `main` often has other files under the same
+version number, so a caller without `ref` can publish unreleased code.
 
 **A note on `TYPO3_EXTENSION_KEY`.** Older caller workflows (including
 the `release-typo3.yml` template shipped alongside this reference) pass
@@ -65,8 +76,8 @@ it's a no-op.
 Triggered via:
 
 ```bash
-gh workflow run ter-publish.yml --repo owner/ext --ref main
-# or --ref TYPO3_12 on a maintenance branch
+gh workflow run ter-publish.yml --repo owner/ext --ref main -f tag=v1.2.3
+# or --ref TYPO3_12 when only the maintenance branch has the file
 ```
 
 ## Why `--ref <branch>`, not `--ref <tag>`
@@ -78,24 +89,23 @@ they don't have the file.
 
 Dispatching against the branch (`main`, `TYPO3_12`) always works. The
 shared `publish-to-ter.yml` reusable workflow in
-`netresearch/typo3-ci-workflows` reads the version from `ext_emconf.php`
-(single source of truth), then derives the matching release tag by
-trying `v${VERSION}` first and falling back to bare `${VERSION}`. That
-lets it look up the GitHub release body for the TER upload comment even
-when invoked from a branch ref.
+`netresearch/typo3-ci-workflows` checks out the input `ref`, reads the version
+from `ext_emconf.php` there (single source of truth), then derives the matching
+release tag by trying `v${VERSION}` first and falling back to bare
+`${VERSION}`. That lets it look up the GitHub release body for the TER upload
+comment even when invoked from a branch ref.
 
 ## What Gets Re-Published
 
 The tag-triggered `release.yml` and the manual `ter-publish.yml` run the same
-steps, each on the commit that it checks out:
+steps on the files of the release tag:
 
 1. Reads `ext_emconf.php` version (say `1.1.1`)
 2. Finds matching release — `v1.1.1` or `1.1.1`
 3. Takes the upload comment from the section of the version in the
-   `CHANGELOG.md` of the checked-out commit: the tag in a release run, the
-   head of the branch with `--ref main`. Without a section, it takes the
-   release notes of the caller, then the release body (`gh release view`),
-   then the commit subjects
+   `CHANGELOG.md` at the tag. Without a section, it takes the release notes
+   of the caller, then the release body (`gh release view`), then the commit
+   subjects
 4. Keeps the first 1,900 characters of that Markdown text, renders them as
    plain text and appends the link to the releases; see
    `typo3-ter-publishing.md` for the check of the length before the tag
@@ -113,18 +123,17 @@ Do not correct a cut or wrong upload comment of a version that TER already has.
 Keep the section of the next release within the limit instead. TER changes the
 comment only together with a new upload of the ZIP, so a correction replaces the
 files of a published version. The input `force-republish` of `publish-to-ter.yml`
-does that with the files of the checked-out commit, and `main` often has other
-files than the release under the same version number. Without that input, the
-workflow skips the version. Ask the maintainer when a comment must change.
+does that; without it, the workflow skips the version. Ask the maintainer when a
+comment must change.
 
 ## Triggering From the CLI
 
 ```bash
-# Main branch — re-push the current version on main
-gh workflow run ter-publish.yml --repo owner/ext --ref main
+# --ref selects the branch that has the caller file, tag the uploaded files
+gh workflow run ter-publish.yml --repo owner/ext --ref main -f tag=v1.2.3
 
-# Maintenance branch — re-push the current version on TYPO3_12
-gh workflow run ter-publish.yml --repo owner/ext --ref TYPO3_12
+# The caller file exists only on the maintenance branch
+gh workflow run ter-publish.yml --repo owner/ext --ref TYPO3_12 -f tag=v1.0.9
 
 # Watch until done
 RUN=$(gh run list --repo owner/ext --workflow=ter-publish.yml --limit 1 --json databaseId --jq '.[0].databaseId')
