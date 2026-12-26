@@ -155,7 +155,8 @@ fi
 # the lowest heading level that counts for NAME. A "#" line inside a code fence
 # of the section is no heading.
 changelog_section() {
-    awk -v name="$1" -v lowest="${2:-6}" '
+    local section="$1" lowest="${2:-6}"
+    awk -v name="$section" -v lowest="$lowest" '
         inside && match($0, /^ ? ? ?(```+|~~~+)/) {
             mark = substr($0, 1, RLENGTH); gsub(/ /, "", mark)
             if (fence == "") fence = mark

@@ -15,10 +15,11 @@ SCRIPT="$HERE/../validate-pre-release.sh"
 fail=0
 
 check() { # check <name> <expected line, empty for none> <actual>
-  if [ "$3" = "$2" ]; then
-    printf 'ok   - %s\n' "$1"
+  local name="$1" expected="$2" actual="$3"
+  if [[ "$actual" == "$expected" ]]; then
+    printf 'ok   - %s\n' "$name"
   else
-    printf 'FAIL - %s\n       expected: [%s]\n       actual:   [%s]\n' "$1" "$2" "$3"; fail=1
+    printf 'FAIL - %s\n       expected: [%s]\n       actual:   [%s]\n' "$name" "$expected" "$actual"; fail=1
   fi
 }
 
@@ -36,18 +37,21 @@ git -C "$work/repo" -c user.name=t -c user.email=t@example.invalid \
   commit -q --allow-empty -m init
 
 repeat() { # repeat <count> <character>
-  local i; for ((i = 0; i < $1; i++)); do printf '%s' "$2"; done
+  local count="$1" character="$2" i
+  for ((i = 0; i < count; i++)); do printf '%s' "$character"; done
 }
 changelog() { # changelog <section name> <text>: the text stands between two other sections
+  local section="$1" text="$2"
   printf '# Changelog\n\n## [9.0.0]\n\n%s\n\n## [%s] - 2026-12-26\n\n%s\n\n## [0.9.0]\n\n%s\n' \
-    "$(repeat 2500 n)" "$1" "$2" "$(repeat 2500 o)" >"$work/repo/CHANGELOG.md"
+    "$(repeat 2500 n)" "$section" "$text" "$(repeat 2500 o)" >"$work/repo/CHANGELOG.md"
 }
 ter_line() { # ter_line [option...]
   (cd "$work/repo" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work" \
      bash --noprofile --norc "$SCRIPT" "$@" 2>&1) | grep "TER upload comment"
 }
 too_long() { # too_long <count> <section>
-  printf '  WARN  TER upload comment complete (%s characters in CHANGELOG.md %s, publish-to-ter.yml sends the first 1900 — shorten the entries before the tag)' "$1" "$2"
+  local count="$1" section="$2"
+  printf '  WARN  TER upload comment complete (%s characters in CHANGELOG.md %s, publish-to-ter.yml sends the first 1900 — shorten the entries before the tag)' "$count" "$section"
 }
 
 changelog 1.0.0 "$(repeat 1901 a)"
