@@ -70,8 +70,9 @@ mechanical:
     severity: warning
     desc: >-
       Version files must be in sync. Requires the github-release skill's
-      validate-pre-release.sh to be installed at vendor/bin/ (the runner's
-      command whitelist disallows ${CLAUDE_PLUGIN_ROOT} paths).
+      validate-pre-release.sh and detect-ecosystem.sh to be installed at
+      vendor/bin/ (the runner's command whitelist disallows
+      ${CLAUDE_PLUGIN_ROOT} paths).
 
   # CHANGELOG checks
   - id: GR-8
