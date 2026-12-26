@@ -116,6 +116,12 @@ Push the release branch to the remote and create a pull request targeting the ma
 branch. The PR title should be `chore(release): vX.Y.Z` and the body should
 summarize the version changes.
 
+For a TYPO3 extension whose service arguments changed since the last tag
+(constructors, factory methods, `Configuration/Services.yaml` or `Services.php`),
+create it with `gh pr create --draft`, run the update test of the `typo3-testing`
+skill (its reference *Update From the Last Release*), and mark the pull request as
+ready only when the test has passed.
+
 When the repository has a pull request template (`pull_request_template.md` in
 any letter case, or a `PULL_REQUEST_TEMPLATE/` directory, in `.github/`, `docs/`
 or the repository root), write the body in its sections: fill a test-plan section with the checks you ran locally and
@@ -132,8 +138,15 @@ Remind the user to create the signed tag manually after the PR is merged:
 
 ```bash
 git checkout main && git pull
+<skill scripts dir>/validate-pre-release.sh --before-tag X.Y.Z
 git var GIT_COMMITTER_IDENT   # the tagger
 ```
+
+Do not tag while the item "CI checks passing" fails, nor, in a repository with a
+`CHANGELOG.md`, while the CHANGELOG item fails. When runs are missing or not
+finished, wait for them and run the script again. When no workflow runs on the
+default branch at all, or another item fails, do not wait: report it to the user
+and ask.
 
 If the name and address are right (a repository's own `user.email` overrides the
 global one), tag and push:

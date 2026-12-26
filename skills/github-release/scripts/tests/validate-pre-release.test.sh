@@ -73,10 +73,12 @@ chmod +x "$work/bin/gh"
 jobs='{"9":[{"name":"test","conclusion":"failure"},{"name":"lint","conclusion":"success"}],
        "10":[{"name":"test","conclusion":"success"},{"name":"lint","conclusion":"skipped"}]}'
 
-# run_ci <runs-json> [STUB_FAIL] [STUB_JOBS] — prints the script's CI line
+# run_ci <runs-json> [STUB_FAIL] [STUB_JOBS] — prints the script's CI line.
+# OPTIONS holds arguments for the script.
+OPTIONS=()
 run_ci() {
   (cd "$work/repo" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work" \
-     STUB_RUNS="$1" STUB_FAIL="${2:-}" STUB_JOBS="${3:-$jobs}" bash --noprofile --norc "$SCRIPT" 2>&1) \
+     STUB_RUNS="$1" STUB_FAIL="${2:-}" STUB_JOBS="${3:-$jobs}" bash --noprofile --norc "$SCRIPT" "${OPTIONS[@]}" 2>&1) \
     | grep 'CI checks passing'
 }
 
@@ -99,13 +101,13 @@ check "a red workflow behind a newer green one still fails" \
 # An older commit on main does not stand in for HEAD.
 old_ok=$(run main 2222222222222222222222222222222222222222 CI completed success)
 check "a green older commit does not pass HEAD" \
-  "WARN  CI checks passing" "$(run_ci "[$old_ok]")"
+  "FAIL  CI checks passing (no workflow runs for ${head_sha:0:7} on main" "$(run_ci "[$old_ok]")"
 
 check "all runs of HEAD green passes" \
   "PASS  CI checks passing" "$(run_ci "[$feature,$main_ok,$(run main "$head_sha" CI completed success)]")"
 
 check "a run still in progress is not a pass" \
-  "WARN  CI checks passing" "$(run_ci "[$main_ok,$(run main "$head_sha" CI in_progress '')]")"
+  "FAIL  CI checks passing (1 of 2 run(s) for ${head_sha:0:7} on main not finished: CI)" "$(run_ci "[$main_ok,$(run main "$head_sha" CI in_progress '')]")"
 
 # A list that fills the query limit may hide a red run beyond it.
 many=$(run main "$head_sha" CI completed success)
@@ -123,7 +125,7 @@ check "a failed queue run fails although the push run skipped" \
 check "a green queue run with a skipped push run passes" \
   "PASS  CI checks passing (2 run(s)" "$(run_ci "[$push_skipped,$queue_ok]")"
 check "a queue run in progress is not a pass" \
-  "WARN  CI checks passing (1 of 2" \
+  "FAIL  CI checks passing (1 of 2" \
   "$(run_ci "[$push_skipped,$(run "$queue" "$head_sha" CI in_progress '' 09)]")"
 
 # Only a later success of the same workflow clears a failure.
@@ -143,6 +145,9 @@ check "a success of the job in any later run clears it" \
 check "a run that failed before any job started is not a pass" \
   "WARN  CI checks passing (failed run 9 names no failed job" \
   "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[],"10":[{"name":"test","conclusion":"success"}]}')"
+check "a run without a failed job does not hide an unfinished run" \
+  "FAIL  CI checks passing (1 of 3 run(s) for ${head_sha:0:7} on main not finished: Verification)" \
+  "$(run_ci "[$(run main "$head_sha" Verification in_progress ''),$push_ok,$queue_red]" "" '{"9":[],"10":[{"name":"test","conclusion":"success"}]}')"
 check "a later run that cannot be read is not a pass" \
   "WARN  CI checks passing" \
   "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[{"name":"test","conclusion":"failure"}]}')"
@@ -173,6 +178,38 @@ check "a list cut at the limit is not a pass when some runs are left out" \
 
 # A failed lookup must not read as "there are no runs".
 check "a failed lookup says so" \
-  "run lookup failed" "$(run_ci "[$main_ok]" 1)"
+  "WARN  CI checks passing (run lookup failed" "$(run_ci "[$main_ok]" 1)"
+
+# Directly before the tag nothing about the runs may stay unknown.
+OPTIONS=(--before-tag v1.15.0)
+check "a failed lookup fails before the tag" \
+  "FAIL  CI checks passing (run lookup failed" "$(run_ci "[$main_ok]" 1)"
+check "a list cut at the limit fails before the tag" \
+  "FAIL  CI checks passing (500 run(s)" "$(run_ci "[$many]")"
+check "a run that failed before any job started, then a success, only warns before the tag" \
+  "WARN  CI checks passing (failed run 9 names no failed job" \
+  "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[],"10":[{"name":"test","conclusion":"success"}]}')"
+check "jobs that cannot be read fail before the tag" \
+  "FAIL  CI checks passing (failed run 9: its jobs" "$(run_ci "[$push_ok,$queue_red]" "" '{}')"
+check "green runs pass before the tag" \
+  "PASS  CI checks passing" "$(run_ci "[$main_ok]")"
+OPTIONS=()
+
+# The branch that gets the tag may have another name, such as a maintenance branch.
+git -C "$work/repo" checkout -q -b 13.4
+OPTIONS=(--before-tag 1.15.0)
+check "missing runs fail before the tag on every branch" \
+  "FAIL  CI checks passing (no workflow runs for ${head_sha:0:7} on 13.4" "$(run_ci "[$main_ok]")"
+check "unfinished runs fail before the tag on every branch" \
+  "FAIL  CI checks passing (1 of 1" "$(run_ci "[$(run 13.4 "$head_sha" CI queued '')]")"
+OPTIONS=()
+
+# A release branch waits for its runs in the pull request, so they only warn.
+git -C "$work/repo" checkout -q -b release/v1.15.0
+check "missing runs of a release branch warn" \
+  "WARN  CI checks passing (no workflow runs" "$(run_ci "[$main_ok]")"
+check "unfinished runs of a release branch warn and are named" \
+  "WARN  CI checks passing (2 of 2 run(s) for ${head_sha:0:7} on release/v1.15.0 not finished: CI, Verification)" \
+  "$(run_ci "[$(run release/v1.15.0 "$head_sha" Verification in_progress ''),$(run release/v1.15.0 "$head_sha" CI queued '')]")"
 
 exit "$fail"
