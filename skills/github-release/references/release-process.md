@@ -144,9 +144,10 @@ another. The green-CI precondition is checked by
 on the current branch or in its merge queue fails it unless a later run of the
 same workflow succeeded and ran the failed job again with success; a skipped run
 or a skipped job clears nothing. Unfinished or missing runs fail on `main` and
-`master` and only warn on a release branch, whose pull request waits for them. A
-failed run without a failed job, and runs whose jobs cannot be read, warn. With
-`--before-tag X.Y.Z` (Phase 3) all of these fail on every branch.
+`master` and only warn on a release branch, whose pull request waits for them. Runs
+whose jobs cannot be read warn. With `--before-tag X.Y.Z` (Phase 3) all of these
+fail on every branch. A failed run without a failed job, followed by a success of
+its workflow, always warns: read that run before you go on.
 
 ### Phase 2: Review and Merge
 
@@ -188,8 +189,14 @@ The option also asks for the `CHANGELOG.md` section of the version instead of
 `[Unreleased]` content, because the release commit has moved the entries. It
 grades HEAD. When you tag the merge commit of the release PR instead (the
 exception below), read the runs of that commit yourself with
-`gh run list --commit <sha> --limit 100`: at least one is listed, and each
-is completed with the conclusion `success`, `skipped` or `neutral`.
+`gh run list --commit <sha> --limit 500 --json databaseId,workflowName,headBranch,status,conclusion,startedAt`.
+Count only runs whose `headBranch` is `main` or starts with
+`gh-readonly-queue/main/`. There has to be at least one, and each has to be
+completed. A conclusion other than `success`, `skipped` or `neutral` blocks the tag
+unless a later run of the same workflow ran the failed job again with success
+(`gh run view <databaseId> --json jobs` shows the jobs). If the failed run names no
+failed job, a later success of its workflow is enough; read the failed run before
+you tag.
 
 **The pre-tag verification (step 2) is mandatory, not advisory.**
 Bare-repo/worktree layouts can have a stale local `main` that "switch to

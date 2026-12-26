@@ -145,6 +145,9 @@ check "a success of the job in any later run clears it" \
 check "a run that failed before any job started is not a pass" \
   "WARN  CI checks passing (failed run 9 names no failed job" \
   "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[],"10":[{"name":"test","conclusion":"success"}]}')"
+check "a run without a failed job does not hide an unfinished run" \
+  "FAIL  CI checks passing (1 of 3 run(s) for ${head_sha:0:7} on main not finished: Verification)" \
+  "$(run_ci "[$(run main "$head_sha" Verification in_progress ''),$push_ok,$queue_red]" "" '{"9":[],"10":[{"name":"test","conclusion":"success"}]}')"
 check "a later run that cannot be read is not a pass" \
   "WARN  CI checks passing" \
   "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[{"name":"test","conclusion":"failure"}]}')"
@@ -183,6 +186,11 @@ check "a failed lookup fails before the tag" \
   "FAIL  CI checks passing (run lookup failed" "$(run_ci "[$main_ok]" 1)"
 check "a list cut at the limit fails before the tag" \
   "FAIL  CI checks passing (500 run(s)" "$(run_ci "[$many]")"
+check "a run that failed before any job started, then a success, only warns before the tag" \
+  "WARN  CI checks passing (failed run 9 names no failed job" \
+  "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[],"10":[{"name":"test","conclusion":"success"}]}')"
+check "jobs that cannot be read fail before the tag" \
+  "FAIL  CI checks passing (failed run 9: its jobs" "$(run_ci "[$push_ok,$queue_red]" "" '{}')"
 check "green runs pass before the tag" \
   "PASS  CI checks passing" "$(run_ci "[$main_ok]")"
 OPTIONS=()

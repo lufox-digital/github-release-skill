@@ -44,6 +44,10 @@ check "a version without a section fails" \
   "FAIL  CHANGELOG.md [1.15.1] has content" "$(changelog "$released" --before-tag 1.15.1)"
 check "a section of headings only fails" \
   "FAIL  CHANGELOG.md [1.15.0] has content" "$(changelog $'## [1.15.0]\n\n### Fixed\n\n## [1.14.0]\n\n- Older.\n' --before-tag 1.15.0)"
+check "a section with only the link definitions of the file footer fails" \
+  "FAIL  CHANGELOG.md [1.0.0] has content" "$(changelog $'## [Unreleased]\n\n## [1.0.0]\n\n[1.0.0]: https://github.com/o/r/releases/tag/v1.0.0\n' --before-tag 1.0.0)"
+check "an entry in front of the footer passes" \
+  "PASS  CHANGELOG.md [1.0.0] has content (1 line(s))" "$(changelog $'## [1.0.0]\n\n- [Link](https://example.org) first.\n\n[1.0.0]: https://github.com/o/r/releases/tag/v1.0.0\n' --before-tag 1.0.0)"
 check "a pre-release section does not stand in for the version" \
   "FAIL  CHANGELOG.md [1.15.0] has content" "$(changelog $'## [1.15.0-rc.1]\n\n- A fix.\n' --before-tag 1.15.0)"
 check "a heading without brackets is read" \

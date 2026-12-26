@@ -143,6 +143,7 @@ if [[ -n "$before_tag" && -f CHANGELOG.md ]]; then
             }
             next
         }
+        /^\[[^]]+\]:/ { next }  # link definitions of the file footer
         inside && NF { lines++ }
         END { print lines + 0 }' CHANGELOG.md)
     if ((section_lines > 0)); then
@@ -254,6 +255,7 @@ if command -v gh &>/dev/null; then
         IFS=$'\t' read -r ci_fetched ci_total ci_pending ci_failed ci_cleared <<<"${ci_summary//$'\t\t'/$'\t-\t'}"
         [[ "$ci_failed" == - ]] && ci_failed=""
         ci_unread=""
+        ci_jobless=""
         for pair in $ci_cleared; do
             # Jobs that failed in the first run and succeeded in none of the later ones.
             if red=$(gh run view "${pair%%:*}" --json jobs \
@@ -263,7 +265,7 @@ if command -v gh &>/dev/null; then
                            --jq '.jobs[] | select(.conclusion == "success") | .name' 2>/dev/null || exit 1
                    done); then
                 # A run that failed before any job started names no job to compare.
-                [[ -n "$red" ]] || ci_unread="${pair%%:*}"
+                [[ -n "$red" ]] || ci_jobless="${pair%%:*}"
                 while IFS= read -r job; do
                     [[ -z "$job" ]] || grep -qxF -- "$job" <<<"$green" \
                         || ci_failed="${ci_failed:+$ci_failed, }$job=failed, then not run again"
@@ -275,15 +277,18 @@ if command -v gh &>/dev/null; then
         where="${head_sha:0:7} on ${current_branch}"
         if [[ -n "$ci_failed" ]]; then
             check "FAIL" "CI checks passing" "${where}: ${ci_failed}"
-        elif [[ -n "$ci_unread" ]]; then
-            check "$ci_unknown" "CI checks passing" "failed run ${ci_unread} names no failed job, or the jobs could not be read"
         elif [[ "${ci_total:-0}" == 0 ]]; then
             check "$ci_open" "CI checks passing" "no workflow runs for ${where} — pushed yet?"
         elif [[ "${ci_pending%% *}" != 0 ]]; then
             check "$ci_open" "CI checks passing" "${ci_pending%% *} of ${ci_total} run(s) for ${where} not finished: ${ci_pending#* }"
+        elif [[ -n "$ci_unread" ]]; then
+            check "$ci_unknown" "CI checks passing" "failed run ${ci_unread}: its jobs or those of a later run could not be read"
         elif (( ci_fetched >= ci_limit )); then
             # The list may be cut at the limit, so an unseen run could be red.
             check "$ci_unknown" "CI checks passing" "${ci_fetched} run(s) for ${where} — list may be truncated at ${ci_limit}"
+        elif [[ -n "$ci_jobless" ]]; then
+            # No later run can clear this one, so it never fails the check.
+            check "WARN" "CI checks passing" "failed run ${ci_jobless} names no failed job, a later run of its workflow succeeded"
         else
             check "PASS" "CI checks passing" "${ci_total} run(s) for ${where}"
         fi
