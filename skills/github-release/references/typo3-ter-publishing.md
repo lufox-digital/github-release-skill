@@ -124,6 +124,51 @@ This gotcha only bites if you write your own per-project publish
 workflow that bypasses the shared reusable workflow. If you do, mirror
 the three-variable pattern.
 
+## The Upload Comment Is the CHANGELOG Section, Cut at 1,900 Characters
+
+`publish-to-ter.yml` in `lufox-digital/typo3-ci-workflows` takes the upload
+comment from the first of these sources that has text:
+
+1. the section of the version in `CHANGELOG.md` at the released commit
+2. the `release-notes` input of the caller
+3. the body of the GitHub release
+4. the commit subjects since the previous tag, or the tag annotation
+
+It keeps the first 1,900 characters of that text and reports no cut. A longer
+section therefore ends in the middle of a sentence on extensions.typo3.org:
+`t3_cowriter` 3.28.12 has a section of 2,653 characters, and its comment
+stops at ``missing `.harness/checkpoin``. In the changelogs of 25 extensions,
+156 of 646 sections are over the limit (counted 2026-12-26).
+
+The release run reads the section at the tag, so check it before the tag.
+`scripts/validate-pre-release.sh` prints "TER upload comment complete" with the
+length for a repository with `ext_emconf.php`. Run it twice:
+
+1. Without an option, before the release commit renames `[Unreleased]`: it
+   counts that section and the fragments in `changelog.d/`. The collect step adds
+   headings, so a text just below the limit can pass here and exceed it
+   afterwards.
+2. With `--before-tag X.Y.Z`, before the tag: it counts the final section.
+
+When it warns about the length, shorten the entries: one sentence per change,
+details in the manual or the pull request. When it finds no text with
+`--before-tag`, the comment comes from source 2, 3 or 4, and nothing counted
+that text.
+
+## The TER API Answers 500 to a Request Without an `Accept` Header
+
+`https://extensions.typo3.org/api/v1/` answers HTTP 500 with an HTML page
+when the request has no `Accept` header (measured 2026-12-26 with `news`,
+`nr_llm` and `t3_cowriter`). `curl` sends `Accept: */*` on its own.
+`urllib.request` in Python sends none, so set the header there:
+
+```python
+urllib.request.Request(url, headers={"Accept": "application/json"})
+```
+
+Read a 500 from a script as an outage of TER only after the same request
+with the header failed too.
+
 ## A 500 From the Publish Is Not a Failed Publish
 
 TER can apply the upload and still answer with an error. `tailor` reports
@@ -397,8 +442,8 @@ jobs:
 ```
 
 A republish has to pass the same value. The `workflow_dispatch` caller
-in `ter-republish.md` takes no inputs, and dispatching that one repacks
-the unfiltered set over a correct upload.
+in `ter-republish.md` has the line as a comment: uncomment it, or the run
+packs the unfiltered set.
 
 *Observed 2026-09-03 on `netresearch/t3x-nr-temporal-cache` 0.9.0 — 176
 zip entries, 15 of the 26 `export-ignore`d paths among them.*

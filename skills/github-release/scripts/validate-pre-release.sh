@@ -194,6 +194,64 @@ else
     check "FAIL" "CHANGELOG.md exists" "file not found"
 fi
 
+# publish-to-ter.yml of typo3-ci-workflows sends the first 1900 characters of
+# this section to TER as the upload comment and does not report a cut. The text
+# is fixed at the tag, so a longer section has to be shortened before it.
+if [[ -f ext_emconf.php && -f CHANGELOG.md ]]; then
+    ter_limit=1900
+    ter_source="CHANGELOG.md [${before_tag:-Unreleased}]"
+    # The code that finds the section is the code of the workflow (step "Get
+    # release comment"), so both count the same text. Keep them equal.
+    ter_chars=$(python3 -I - "$before_tag" 2>/dev/null <<'PY'
+import glob, re, sys
+version = sys.argv[1]
+text = open('CHANGELOG.md', encoding='utf-8').read()
+heading = re.compile(
+    r'^(#{1,2})\s+\[?v?' + (re.escape(version) or 'Unreleased') + r'(?![\w.+-])\]?.*$',
+    re.M if version else re.M | re.I,
+)
+found = heading.search(text)
+lines, fence = [], None
+if found:
+    ending = re.compile(r'^#{1,%d}\s+' % len(found.group(1)))
+    for line in text[found.end():].splitlines():
+        marker = re.match(r'^ {0,3}(`{3,}|~{3,})(.*)$', line)
+        if fence is None and marker:
+            fence = marker.group(1)
+        elif (
+            fence is not None and marker
+            and marker.group(1)[0] == fence[0]
+            and len(marker.group(1)) >= len(fence)
+            and not marker.group(2).strip()
+        ):
+            fence = None
+        elif fence is None and ending.match(line):
+            break
+        lines.append(line)
+if not version:  # the entries that the collect step will add
+    for path in sorted(glob.glob('changelog.d/*.md')):
+        if path != 'changelog.d/README.md':
+            lines.append(open(path, encoding='utf-8').read())
+print(len('\n'.join(lines).strip()))
+PY
+    ) || ter_chars=""
+    ((fragment_count == 0)) || [[ -n "$before_tag" ]] || ter_source+=" and changelog.d/"
+    if [[ -z "$ter_chars" ]]; then
+        check "WARN" "TER upload comment complete" "not counted: python3 is missing or CHANGELOG.md is not valid UTF-8"
+    elif ((ter_chars == 0)) && [[ -z "$before_tag" ]]; then
+        check "WARN" "TER upload comment complete" \
+            "no text in ${ter_source} — when the release commit already moved the entries, count them with --before-tag X.Y.Z"
+    elif ((ter_chars == 0)); then
+        check "WARN" "TER upload comment complete" \
+            "publish-to-ter.yml finds no text in ${ter_source} and takes the release notes or the release body, which are not counted here"
+    elif ((ter_chars > ter_limit)); then
+        check "WARN" "TER upload comment complete" \
+            "${ter_chars} characters in ${ter_source}, publish-to-ter.yml sends the first ${ter_limit} — shorten the entries before the tag"
+    else
+        check "PASS" "TER upload comment complete" "${ter_chars} of ${ter_limit} characters"
+    fi
+fi
+
 # ---------------------------------------------------------------------------
 # 3. No uncommitted changes
 # ---------------------------------------------------------------------------
