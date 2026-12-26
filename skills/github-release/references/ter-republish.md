@@ -135,7 +135,9 @@ gh workflow run ter-publish.yml --repo owner/ext --ref main -f tag=v1.2.3
 # The caller file exists only on the maintenance branch
 gh workflow run ter-publish.yml --repo owner/ext --ref TYPO3_12 -f tag=v1.0.9
 
-# gh prints the URL of the run that it started; its last part is the run id
+# gh 2.87.0 and later prints the URL of the run that it started; its last part
+# is the run id. With an older gh, find the run by its start time:
+#   gh run list --repo owner/ext --workflow=ter-publish.yml
 gh run watch <run-id> --repo owner/ext --exit-status
 ```
 
