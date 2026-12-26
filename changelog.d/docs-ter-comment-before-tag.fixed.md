@@ -1,2 +1,1 @@
 - `references/ter-republish.md` names `CHANGELOG.md` as the first source of the TER upload comment. It named only the release body, so an edit of the release looked like a way to change the comment. It now says that the manual caller skips a version that TER already has, and that a forced upload replaces the files of a published version.
-- `validate-pre-release.sh --before-tag` does not end a changelog section at a `#` line inside a code fence.

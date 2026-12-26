@@ -150,39 +150,26 @@ fragment_count=0
 if [[ -d changelog.d ]]; then
     fragment_count=$(find changelog.d -maxdepth 1 -type f -name '*.md' ! -name README.md | wc -l)
 fi
-# changelog_section NAME [LEVEL]: print the lines below the heading "[NAME]" of
-# CHANGELOG.md, up to the next heading of the same or a higher level. LEVEL is
-# the lowest heading level that counts for NAME. A "#" line inside a code fence
-# of the section is no heading.
-changelog_section() {
-    local section="$1" lowest="${2:-6}"
-    awk -v name="$section" -v lowest="$lowest" '
-        inside && match($0, /^ ? ? ?(```+|~~~+)/) {
-            mark = substr($0, 1, RLENGTH); gsub(/ /, "", mark)
-            if (fence == "") fence = mark
-            else if (substr(mark, 1, 1) == substr(fence, 1, 1) && length(mark) >= length(fence) \
-                     && substr($0, RLENGTH + 1) ~ /^[ \t]*$/) fence = ""
-        }
-        fence == "" && /^#+ / {
-            level = index($0, " ") - 1
-            if (inside && level <= depth) exit
-            title = $0
-            sub(/^#+ +\[?v?/, "", title)
-            if (!inside && level <= lowest && index(tolower(title), tolower(name)) == 1 && substr(title, length(name) + 1) ~ /^([] (]|$)/) {
-                inside = 1; depth = level; next
-            }
-        }
-        inside { print }' CHANGELOG.md
-}
 if ((fragment_count > 0)); then
     check "WARN" "Changelog fragments collected" \
         "${fragment_count} fragment(s) in changelog.d/ — run the collect step in the release commit before renaming [Unreleased] (composer changelog:collect where composer.json defines it; roll-changelog.py CHANGELOG.md <version> from the skill-repo skill in a skill repository, which also renames it)"
 fi
 if [[ -n "$before_tag" && -f CHANGELOG.md ]]; then
-    # The release commit moved the entries out of [Unreleased]. Headings and the
-    # link definitions of the file footer are no content.
-    section_lines=$(changelog_section "$before_tag" \
-        | awk '!/^#+ / && !/^\[[^]]+\]:/ && NF { lines++ } END { print lines + 0 }')
+    # The release commit moved the entries out of [Unreleased].
+    section_lines=$(awk -v version="$before_tag" '
+        /^#+ / {
+            level = index($0, " ") - 1
+            if (inside && level <= depth) exit
+            title = $0
+            sub(/^#+ +\[?v?/, "", title)
+            if (!inside && index(title, version) == 1 && substr(title, length(version) + 1) ~ /^([] (]|$)/) {
+                inside = 1; depth = level
+            }
+            next
+        }
+        /^\[[^]]+\]:/ { next }  # link definitions of the file footer
+        inside && NF { lines++ }
+        END { print lines + 0 }' CHANGELOG.md)
     if ((section_lines > 0)); then
         check "PASS" "CHANGELOG.md [${before_tag}] has content" "${section_lines} line(s)"
     else
@@ -209,21 +196,49 @@ fi
 
 # publish-to-ter.yml of typo3-ci-workflows sends the first 1900 characters of
 # this section to TER as the upload comment and does not report a cut. The text
-# is fixed at the tag, so a longer section has to be shortened before it. The
-# workflow finds the version only in a heading of level 1 or 2.
+# is fixed at the tag, so a longer section has to be shortened before it.
 if [[ -f ext_emconf.php && -f CHANGELOG.md ]]; then
     ter_limit=1900
     ter_source="CHANGELOG.md [${before_tag:-Unreleased}]"
-    ter_text=$({
-        changelog_section "${before_tag:-Unreleased}" 2
-        if ((fragment_count > 0)) && [[ -z "$before_tag" ]]; then
-            find changelog.d -maxdepth 1 -type f -name '*.md' ! -name README.md -exec cat {} +
-        fi
-    })
-    ter_text="${ter_text#"${ter_text%%[![:space:]]*}"}"
-    ter_chars=$(printf '%s' "$ter_text" | LC_ALL=C.UTF-8 wc -m)
+    # The code that finds the section is the code of the workflow (step "Get
+    # release comment"), so both count the same text. Keep them equal.
+    ter_chars=$(python3 -I - "$before_tag" 2>/dev/null <<'PY'
+import glob, re, sys
+version = sys.argv[1]
+text = open('CHANGELOG.md', encoding='utf-8').read()
+heading = re.compile(
+    r'^(#{1,2})\s+\[?v?' + (re.escape(version) or 'Unreleased') + r'(?![\w.+-])\]?.*$',
+    re.M if version else re.M | re.I,
+)
+found = heading.search(text)
+lines, fence = [], None
+if found:
+    ending = re.compile(r'^#{1,%d}\s+' % len(found.group(1)))
+    for line in text[found.end():].splitlines():
+        marker = re.match(r'^ {0,3}(`{3,}|~{3,})(.*)$', line)
+        if fence is None and marker:
+            fence = marker.group(1)
+        elif (
+            fence is not None and marker
+            and marker.group(1)[0] == fence[0]
+            and len(marker.group(1)) >= len(fence)
+            and not marker.group(2).strip()
+        ):
+            fence = None
+        elif fence is None and ending.match(line):
+            break
+        lines.append(line)
+if not version:  # the entries that the collect step will add
+    for path in sorted(glob.glob('changelog.d/*.md')):
+        if path != 'changelog.d/README.md':
+            lines.append(open(path, encoding='utf-8').read())
+print(len('\n'.join(lines).strip()))
+PY
+    ) || ter_chars=""
     ((fragment_count == 0)) || [[ -n "$before_tag" ]] || ter_source+=" and changelog.d/"
-    if ((ter_chars == 0)) && [[ -z "$before_tag" ]]; then
+    if [[ -z "$ter_chars" ]]; then
+        check "WARN" "TER upload comment complete" "not counted: python3 is missing or CHANGELOG.md is not valid UTF-8"
+    elif ((ter_chars == 0)) && [[ -z "$before_tag" ]]; then
         check "WARN" "TER upload comment complete" \
             "no text in ${ter_source} — when the release commit already moved the entries, count them with --before-tag X.Y.Z"
     elif ((ter_chars == 0)); then

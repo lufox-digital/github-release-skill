@@ -90,6 +90,20 @@ printf '# Changelog\n\n### [1.0.0] - 2026-12-26\n\n- One.\n' >"$work/repo/CHANGE
 check "publish-to-ter.yml does not read a version heading of level 3" \
   "$(printf "$no_text" 1.0.0)" "$(ter_line --before-tag 1.0.0)"
 
+# Two lines of 949 characters: 1899 with LF, 1901 with the CR of CRLF.
+changelog 1.0.0 "$(repeat 949 a)"$'\n'"$(repeat 949 b)"
+sed -i 's/$/\r/' "$work/repo/CHANGELOG.md"
+check "line endings count as one character" \
+  "  PASS  TER upload comment complete (1899 of 1900 characters)" "$(ter_line --before-tag 1.0.0)"
+
+printf '# Changelog\n\n## [1.0.0]\n\n- One.\n\n##\t[0.9.0]\n\n%s\n' "$(repeat 2500 o)" >"$work/repo/CHANGELOG.md"
+check "a heading with a tab ends the section" \
+  "  PASS  TER upload comment complete (6 of 1900 characters)" "$(ter_line --before-tag 1.0.0)"
+
+printf '# Changelog\n\n## [1.0.0]\n\n- \xff\n' >"$work/repo/CHANGELOG.md"
+check "a file that cannot be read is no pass" \
+  "  WARN  TER upload comment complete (not counted: python3 is missing or CHANGELOG.md is not valid UTF-8)" "$(ter_line --before-tag 1.0.0)"
+
 changelog Unreleased ''
 check "without an option an empty [Unreleased] points to --before-tag" \
   "  WARN  TER upload comment complete (no text in CHANGELOG.md [Unreleased] — when the release commit already moved the entries, count them with --before-tag X.Y.Z)" "$(ter_line)"

@@ -135,9 +135,8 @@ gh workflow run ter-publish.yml --repo owner/ext --ref main -f tag=v1.2.3
 # The caller file exists only on the maintenance branch
 gh workflow run ter-publish.yml --repo owner/ext --ref TYPO3_12 -f tag=v1.0.9
 
-# Watch until done
-RUN=$(gh run list --repo owner/ext --workflow=ter-publish.yml --limit 1 --json databaseId --jq '.[0].databaseId')
-gh run watch "$RUN" --repo owner/ext --exit-status
+# gh prints the URL of the run that it started; its last part is the run id
+gh run watch <run-id> --repo owner/ext --exit-status
 ```
 
 ## Codepoint-Safe Comment Truncation
