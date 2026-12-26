@@ -6,20 +6,30 @@
 #
 # Output: checklist with PASS/FAIL per item and overall status.
 #
-# Usage: validate-pre-release.sh [--before-tag X.Y.Z]
+# Usage: validate-pre-release.sh [--before-tag X.Y.Z | --version-sync-only]
 #   Without an option: before the release pull request.
 #   --before-tag X.Y.Z: on the merged default branch, directly before the tag.
 #     CHANGELOG.md needs the section of X.Y.Z instead of [Unreleased] content,
 #     and CI results that cannot be read fail instead of warning.
+#   --version-sync-only: check only that the version files agree (checkpoint
+#     GR-7). Exit 0 when they do, 1 when they do not.
 #
 set -euo pipefail
 
+usage() { echo "Usage: ${0##*/} [--before-tag X.Y.Z | --version-sync-only]" >&2; exit 2; }
+
 before_tag=""
-if [[ "${1:-}" == --before-tag ]]; then
-    before_tag="${2:-}"
-    before_tag="${before_tag#v}"
-    [[ "$before_tag" =~ ^[0-9]+\.[0-9]+ ]] || { echo "Usage: ${0##*/} [--before-tag X.Y.Z]" >&2; exit 2; }
-fi
+version_sync_only=0
+case "${1:-}" in
+    "") ;;
+    --before-tag)
+        before_tag="${2:-}"
+        before_tag="${before_tag#v}"
+        [[ "$before_tag" =~ ^[0-9]+\.[0-9]+ ]] || usage
+        ;;
+    --version-sync-only) version_sync_only=1 ;;
+    *) usage ;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 pass_count=0
@@ -90,6 +100,11 @@ else
         detail=$(printf '%s, ' "${version_files[@]}")
         check "FAIL" "Version files in sync" "mismatch: ${detail%, }"
     fi
+fi
+
+if ((version_sync_only)); then
+    ((fail_count == 0)) || exit 1
+    exit 0
 fi
 
 # ---------------------------------------------------------------------------
