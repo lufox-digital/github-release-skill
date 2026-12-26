@@ -14,6 +14,25 @@ their notes were not backfilled here rather than reconstructed after the fact.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-26
+
+### Added
+
+- `validate-pre-release.sh` counts the characters of the changelog section of a TYPO3 extension and warns above 1,900, where `publish-to-ter.yml` cuts the TER upload comment without a message.
+- `references/typo3-ter-publishing.md` names the sources of the upload comment in their order, and says that the TER API answers 500 to a request without an `Accept` header.
+- `validate-pre-release.sh --before-tag X.Y.Z` checks the merged release commit directly before the tag: `CHANGELOG.md` needs the section of that version instead of `[Unreleased]` content, and CI results that cannot be read fail. The release flow runs it in step 6
+- step 5 of the release flow sends a TYPO3 extension whose service arguments changed since the last tag through the update test of the typo3-testing skill
+
+### Changed
+
+- `templates/ter-publish.yml` and the example in `references/ter-republish.md` require the release tag as an input and upload its files. Without `ref`, the workflow uploaded the files of the branch, which can differ from the release.
+- `validate-pre-release.sh` fails on `main` and `master` when the runs of HEAD are missing or not finished, and names the unfinished ones; on a release branch they still only warn. Packagist publishes a version at the tag push, so a run that fails after the tag stops nothing
+
+### Fixed
+
+- `references/ter-republish.md` names `CHANGELOG.md` as the first source of the TER upload comment. It named only the release body, so an edit of the release looked like a way to change the comment. It now says that the manual caller skips a version that TER already has, and that a forced upload replaces the files of a published version.
+- `validate-pre-release.sh --version-sync-only` checks only that the version files agree. Checkpoint GR-7 calls it this way; the script ignored the option, ran the whole checklist and failed for other reasons. An unknown or surplus option now ends with exit 2.
+
 ## [1.7.5] - 2026-12-26
 
 ### Added
@@ -375,7 +394,8 @@ their notes were not backfilled here rather than reconstructed after the fact.
   ([#92](https://github.com/netresearch/github-release-skill/issues/92)).
 - The `netresearch/skill-repo-skill` pre-commit hook moves to v2.0.1.
 
-[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.7.5...HEAD
+[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/netresearch/github-release-skill/compare/v1.7.5...v1.8.0
 [1.7.5]: https://github.com/netresearch/github-release-skill/compare/v1.7.4...v1.7.5
 [1.7.4]: https://github.com/netresearch/github-release-skill/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/netresearch/github-release-skill/compare/v1.7.2...v1.7.3

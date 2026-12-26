@@ -1,1 +1,0 @@
-- `validate-pre-release.sh --version-sync-only` checks only that the version files agree. Checkpoint GR-7 calls it this way; the script ignored the option, ran the whole checklist and failed for other reasons. An unknown or surplus option now ends with exit 2.
