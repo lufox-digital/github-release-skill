@@ -136,8 +136,18 @@ check "a later green run that skipped the failed job does not clear it" \
 check "a later green run without the failed job does not clear it" \
   "test=failed, then not run again" \
   "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[{"name":"test","conclusion":"failure"}],"10":[{"name":"lint","conclusion":"success"}]}')"
+later_ok=$(run main "$head_sha" CI completed success 11)
+check "a success of the job in any later run clears it" \
+  "PASS  CI checks passing" \
+  "$(run_ci "[$later_ok,$push_ok,$queue_red]" "" '{"9":[{"name":"test","conclusion":"failure"}],"10":[{"name":"test","conclusion":"success"}],"11":[{"name":"test","conclusion":"skipped"}]}')"
+check "a run that failed before any job started is not a pass" \
+  "WARN  CI checks passing (failed run 9 names no failed job" \
+  "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[],"10":[{"name":"test","conclusion":"success"}]}')"
+check "a later run that cannot be read is not a pass" \
+  "WARN  CI checks passing" \
+  "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[{"name":"test","conclusion":"failure"}]}')"
 check "jobs that cannot be read are not a pass" \
-  "WARN  CI checks passing (the jobs of failed run 9" "$(run_ci "[$push_ok,$queue_red]" "" '{}')"
+  "WARN  CI checks passing (failed run 9" "$(run_ci "[$push_ok,$queue_red]" "" '{}')"
 check "a later green run of another workflow does not" \
   "CI=failure" "$(run_ci "[$main_ok,$queue_red]")"
 check "an earlier green run does not clear a later failure" \
