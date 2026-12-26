@@ -43,6 +43,14 @@ head_sha=$(git -C "$work/repo" rev-parse HEAD)
 cat >"$work/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 # STUB_RUNS: JSON array of runs, newest first. STUB_FAIL=1: the lookup fails.
+# STUB_JOBS: object of run id to an array of jobs, read by "gh run view <id>".
+if [ "$1 $2" = "run view" ]; then
+  id="$3"; shift 3
+  while [ $# -gt 0 ]; do case "$1" in -q|--jq) filter="$2"; shift 2 ;; *) shift ;; esac; done
+  printf '%s' "$STUB_JOBS" | jq -e --arg i "$id" 'has($i)' >/dev/null || exit 1
+  printf '%s' "$STUB_JOBS" | jq --arg i "$id" '{jobs: .[$i]}' | jq -r "$filter"
+  exit
+fi
 [ "$1 $2" = "run list" ] || exit 1
 [ -n "${STUB_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }
 branch=""; commit=""; limit=20; filter="."; shift 2
@@ -61,16 +69,20 @@ printf '%s' "$STUB_RUNS" | jq -c --arg b "$branch" --arg c "$commit" --argjson n
 STUB
 chmod +x "$work/bin/gh"
 
-# run_ci <runs-json> [STUB_FAIL] — prints the script's CI line
+# Run 9 failed in the job "test"; run 10 ran it again with success.
+jobs='{"9":[{"name":"test","conclusion":"failure"},{"name":"lint","conclusion":"success"}],
+       "10":[{"name":"test","conclusion":"success"},{"name":"lint","conclusion":"skipped"}]}'
+
+# run_ci <runs-json> [STUB_FAIL] [STUB_JOBS] — prints the script's CI line
 run_ci() {
   (cd "$work/repo" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work" \
-     STUB_RUNS="$1" STUB_FAIL="${2:-}" bash --noprofile --norc "$SCRIPT" 2>&1) \
+     STUB_RUNS="$1" STUB_FAIL="${2:-}" STUB_JOBS="${3:-$jobs}" bash --noprofile --norc "$SCRIPT" 2>&1) \
     | grep 'CI checks passing'
 }
 
 run() { # run <branch> <sha> <workflow> <status> <conclusion> [hour]
-  printf '{"headBranch":"%s","headSha":"%s","workflowName":"%s","status":"%s","conclusion":"%s","startedAt":"2026-12-01T%s:00:00Z","workflowDatabaseId":%s}' \
-    "${@:1:5}" "${6:-10}" "$(cksum <<<"$3" | cut -d' ' -f1)"
+  printf '{"headBranch":"%s","headSha":"%s","workflowName":"%s","status":"%s","conclusion":"%s","startedAt":"2026-12-01T%s:00:00Z","workflowDatabaseId":%s,"databaseId":%s}' \
+    "${@:1:5}" "${6:-10}" "$(cksum <<<"$3" | cut -d' ' -f1)" "$((10#${6:-10}))"
 }
 
 # The real shape: a feature branch finished green after main's CI went red.
@@ -118,6 +130,14 @@ check "a queue run in progress is not a pass" \
 push_ok=$(run main "$head_sha" CI completed success)
 check "a later green run of the same workflow clears the failure" \
   "PASS  CI checks passing" "$(run_ci "[$push_ok,$queue_red]")"
+check "a later green run that skipped the failed job does not clear it" \
+  "FAIL  CI checks passing (${head_sha:0:7} on main: test=failed, then not run again)" \
+  "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[{"name":"test","conclusion":"failure"}],"10":[{"name":"test","conclusion":"skipped"},{"name":"lint","conclusion":"success"}]}')"
+check "a later green run without the failed job does not clear it" \
+  "test=failed, then not run again" \
+  "$(run_ci "[$push_ok,$queue_red]" "" '{"9":[{"name":"test","conclusion":"failure"}],"10":[{"name":"lint","conclusion":"success"}]}')"
+check "jobs that cannot be read are not a pass" \
+  "WARN  CI checks passing (the jobs of failed run 9" "$(run_ci "[$push_ok,$queue_red]" "" '{}')"
 check "a later green run of another workflow does not" \
   "CI=failure" "$(run_ci "[$main_ok,$queue_red]")"
 check "an earlier green run does not clear a later failure" \
