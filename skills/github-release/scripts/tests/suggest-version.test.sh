@@ -55,6 +55,10 @@ known() { # known <name> <wanted> <actual>
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+# $TMP can lie inside another repository. Git stops there, so a directory below
+# it that is no repository stays none.
+GIT_CEILING_DIRECTORIES="$(cd "$TMP" && pwd -P)"
+export GIT_CEILING_DIRECTORIES
 
 # A setup step that fails aborts the whole test with exit 2. Most setups run
 # inside a command substitution, where `exit` would end only that subshell, so

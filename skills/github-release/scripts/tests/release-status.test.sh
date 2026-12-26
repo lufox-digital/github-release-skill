@@ -36,12 +36,15 @@ refute() { # refute <name> <forbidden-substring> <actual>
 # measures the profile rather than the script.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# The temporary directory can lie inside another repository. Git stops there,
+# so a directory below it that is no repository stays none.
+outer=$(dirname "$(cd "$work" && pwd -P)")
 mkdir -p "$work/bin" "$work/repo"
 jq_path=$(command -v jq 2>/dev/null) || { echo "SKIP - jq not installed"; exit 0; }
 ln -sf "$jq_path" "$work/bin/jq"
 printf '%s\n' '<?php' "\$EM_CONF['x'] = ['version' => '2.4.1'];" > "$work/repo/ext_emconf.php"
 
-out=$(cd "$work/repo" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work" \
+out=$(cd "$work/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$work/bin:/usr/bin:/bin" HOME="$work" \
       bash --noprofile --norc "$SCRIPT" 2>&1)
 status=$?
 
@@ -73,7 +76,7 @@ ln -sf "$jq_path" "$addon/bin/jq"
 printf '## Interface: 120100\r\n## Title: QuickRoute\r\n## Version: 1.16.0\r\n' \
   >"$addon/repo/QuickRoute/QuickRoute.toc"
 
-addon_out=$(cd "$addon/repo" && env -i PATH="$addon/bin:/usr/bin:/bin" HOME="$addon" \
+addon_out=$(cd "$addon/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$addon/bin:/usr/bin:/bin" HOME="$addon" \
             bash --noprofile --norc "$SCRIPT" 2>&1)
 
 check "reads the version from a .toc manifest" "1.16.0" "$addon_out"
@@ -87,7 +90,7 @@ refute "no carriage return survives into the version" "$(printf '1.16.0\r')" "$a
 # to LaTeX tables of contents — and it sorts first here, so the search has to
 # step over it rather than stop on it and report the addon as versionless.
 printf '\\contentsline {section}{Intro}{1}\n' >"$addon/repo/AAA-paper.toc"
-skip_out=$(cd "$addon/repo" && env -i PATH="$addon/bin:/usr/bin:/bin" HOME="$addon" \
+skip_out=$(cd "$addon/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$addon/bin:/usr/bin:/bin" HOME="$addon" \
            bash --noprofile --norc "$SCRIPT" 2>&1)
 check "steps over a .toc that carries no version" "1.16.0" "$skip_out"
 rm -f "$addon/repo/AAA-paper.toc"
@@ -107,7 +110,7 @@ printf '%s\n' 'id = "netresearch.bg-activity"' 'name = "Background Activity"' \
   '' '[[startup]]' 'command = ["python3", "herdr_bg_activity.py"]' \
   >"$herdr/repo/herdr-plugin.toml"
 
-herdr_out=$(cd "$herdr/repo" && env -i PATH="$herdr/bin:/usr/bin:/bin" HOME="$herdr" \
+herdr_out=$(cd "$herdr/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$herdr/bin:/usr/bin:/bin" HOME="$herdr" \
             bash --noprofile --norc "$SCRIPT" 2>&1)
 check "reads the version from herdr-plugin.toml" "declared    : 0.1.0" "$herdr_out"
 refute "does not report the herdr plugin as versionless" "no version file found" "$herdr_out"
@@ -115,7 +118,7 @@ refute "does not report the herdr plugin as versionless" "no version file found"
 # A version under a table is not the plugin's; with none at the top level the
 # verdict stays versionless, and the hint names the manifest it looked for.
 printf '%s\n' 'id = "x"' '[[startup]]' 'version = "9.9.9"' >"$herdr/repo/herdr-plugin.toml"
-table_out=$(cd "$herdr/repo" && env -i PATH="$herdr/bin:/usr/bin:/bin" HOME="$herdr" \
+table_out=$(cd "$herdr/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$herdr/bin:/usr/bin:/bin" HOME="$herdr" \
             bash --noprofile --norc "$SCRIPT" 2>&1)
 refute "ignores a version inside a table" "9.9.9" "$table_out"
 check "the hint lists herdr-plugin.toml" "herdr-plugin.toml" "$table_out"
@@ -160,7 +163,7 @@ exit 1
 STUB
 chmod +x "$tagonly/bin/gh"
 
-tagonly_out=$(cd "$tagonly/repo" && env -i PATH="$tagonly/bin:/usr/bin:/bin" HOME="$tagonly" \
+tagonly_out=$(cd "$tagonly/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$tagonly/bin:/usr/bin:/bin" HOME="$tagonly" \
               bash --noprofile --norc "$SCRIPT" -R acme/tagonly 2>&1)
 check  "takes the version from the release when no file states it" "declared    : 6.4.0" "$tagonly_out"
 check  "says where that version came from"   "no version file in the tree" "$tagonly_out"
@@ -179,7 +182,7 @@ esac
 exit 1
 STUB
 chmod +x "$tagonly/bin/gh"
-norelease_out=$(cd "$tagonly/repo" && env -i PATH="$tagonly/bin:/usr/bin:/bin" HOME="$tagonly" \
+norelease_out=$(cd "$tagonly/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$tagonly/bin:/usr/bin:/bin" HOME="$tagonly" \
                 bash --noprofile --norc "$SCRIPT" -R acme/tagonly 2>&1)
 check "versionless with no release still says so" "no version file found" "$norelease_out"
 check "and still names the manifests"             "herdr-plugin.toml" "$norelease_out"
@@ -247,7 +250,7 @@ exit 1
 STUB
 chmod +x "$runs/bin/gh"
 
-runs_env() { env -i PATH="$runs/bin:/usr/bin:/bin" HOME="$runs" RUNS_COUNTER="$runs/count" "$@"; }
+runs_env() { env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$runs/bin:/usr/bin:/bin" HOME="$runs" RUNS_COUNTER="$runs/count" "$@"; }
 
 rm -f "$runs/count"
 runs_out=$(cd "$runs/repo" && runs_env bash --noprofile --norc "$SCRIPT" -R acme/runs 2>&1)
@@ -345,13 +348,13 @@ chmod +x "$manif/bin/curl"
 # manif_run <STUB_LATEST> <STUB_TAGS> [script args...] — gh on PATH, forge stubbed
 manif_run() {
   local latest="$1" tags="$2"; shift 2
-  (cd "$manif/repo" && env -i PATH="$manif/bin:/usr/bin:/bin" HOME="$manif" \
+  (cd "$manif/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$manif/bin:/usr/bin:/bin" HOME="$manif" \
      STUB_LATEST="$latest" STUB_TAGS="$tags" STUB_PUBLISHED="${STUB_PUBLISHED:-}" \
      bash --noprofile --norc "$SCRIPT" "$@" 2>&1)
 }
 # local_run — no gh on PATH, only the version files are read
 local_run() {
-  (cd "$manif/repo" && env -i PATH="$work/bin:/usr/bin:/bin" HOME="$manif" \
+  (cd "$manif/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$work/bin:/usr/bin:/bin" HOME="$manif" \
      bash --noprofile --norc "$SCRIPT" 2>&1)
 }
 
@@ -476,7 +479,7 @@ exit 1
 STUB
 chmod +x "$remote/bin/gh"
 remote_run() { # remote_run <dir> [extra args]
-  (cd "$1" && env -i PATH="$remote/bin:/usr/bin:/bin" HOME="$remote" \
+  (cd "$1" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$remote/bin:/usr/bin:/bin" HOME="$remote" \
      bash --noprofile --norc "$SCRIPT" -R acme/remote "${@:2}" 2>&1)
 }
 
@@ -524,14 +527,14 @@ check  "outside a checkout the fetched package is used"  '"package":"acme/remote
 # The same when the named repository states no version at all, so the version
 # comes from its release and the fetched files only supply the package.
 lib_run() { # lib_run <dir>
-  (cd "$1" && env -i PATH="$remote/bin:/usr/bin:/bin" HOME="$remote" \
+  (cd "$1" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$remote/bin:/usr/bin:/bin" HOME="$remote" \
      bash --noprofile --norc "$SCRIPT" -R acme/lib --json 2>&1)
 }
 check  "a versionless repository: not the foreign package" '"package":"acme/lib"' "$(lib_run "$remote/other")"
 check  "a versionless repository: the fetched package outside a checkout" '"package":"acme/lib"' "$(lib_run "$remote/plain")"
 
 named_run() { # named_run <repo> <dir>
-  (cd "$2" && env -i PATH="$remote/bin:/usr/bin:/bin" HOME="$remote" \
+  (cd "$2" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$remote/bin:/usr/bin:/bin" HOME="$remote" \
      bash --noprofile --norc "$SCRIPT" -R "$1" 2>&1)
 }
 # (f) a default branch that lags the latest release is not a stale worktree:
@@ -642,7 +645,7 @@ mver "$maint/repo" 3.0.5; mg "$maint/repo" commit -qam 3.0.5
 # maint_run <dir> <STUB_LATEST> <STUB_TAGS> <STUB_RELEASES> [VAR=value...]
 maint_run() {
   local dir="$1" latest="$2" tags="$3" rels="$4"; shift 4
-  (cd "$dir" && env -i PATH="$maint/bin:/usr/bin:/bin" HOME="$maint" \
+  (cd "$dir" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$maint/bin:/usr/bin:/bin" HOME="$maint" \
      STUB_LATEST="$latest" STUB_TAGS="$tags" STUB_RELEASES="$rels" "$@" \
      bash --noprofile --norc "$SCRIPT" -R acme/textdb 2>&1)
 }
@@ -698,7 +701,7 @@ check  "maintenance, no release list: to be tagged"             "NEXT: signed-ta
 # is in progress; once it completes the release list gains v3.0.5. Read before
 # the watch only, the line's newest release would still be v3.0.4.
 rm -f "$maint/bin/count"
-m_watch=$(cd "$maint/repo" && env -i PATH="$maint/bin:/usr/bin:/bin" HOME="$maint" \
+m_watch=$(cd "$maint/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$maint/bin:/usr/bin:/bin" HOME="$maint" \
             STUB_LATEST=v4.0.0 STUB_TAGS="v3.0.0 v3.0.4 v3.0.5 v4.0.0" \
             STUB_RELEASES="v4.0.0 v3.0.5 v3.0.4 v3.0.0" STUB_PENDING=v3.0.5 \
             RELEASE_STATUS_WATCH_INTERVAL=0 RELEASE_STATUS_WATCH_TIMEOUT=3 \
@@ -800,7 +803,7 @@ exit 1
 STUB
 chmod +x "$tagarg/bin/gh"
 tagarg_run() {
-  (cd "$tagarg/repo" && env -i PATH="$tagarg/bin:/usr/bin:/bin" HOME="$tagarg" \
+  (cd "$tagarg/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$tagarg/bin:/usr/bin:/bin" HOME="$tagarg" \
     bash --noprofile --norc "$SCRIPT" -R acme/tagarg "$@" 2>&1)
   return $?
 }
@@ -932,7 +935,7 @@ STUB
 chmod +x "$later/bin/gh"
 
 rm -f "$later/bin/count"
-later_out=$(cd "$later/repo" && env -i PATH="$later/bin:/usr/bin:/bin" HOME="$later" \
+later_out=$(cd "$later/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$later/bin:/usr/bin:/bin" HOME="$later" \
             RELEASE_STATUS_WATCH_INTERVAL=0 RELEASE_STATUS_WATCH_TIMEOUT=3 \
             bash --noprofile --norc "$SCRIPT" -R acme/later --watch 2>&1)
 st=$?
@@ -946,7 +949,7 @@ check  "a published release after the watch exits 0"    "status=0" "status=$st"
 # body. The advice is to run the check again, not to rewrite a body that may be
 # finished.
 rm -f "$later/bin/count"
-credit_out=$(cd "$later/repo" && env -i PATH="$later/bin:/usr/bin:/bin" HOME="$later" \
+credit_out=$(cd "$later/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$later/bin:/usr/bin:/bin" HOME="$later" \
              LATER_COMPARE_FAILS=1 \
              RELEASE_STATUS_WATCH_INTERVAL=0 RELEASE_STATUS_WATCH_TIMEOUT=3 \
              bash --noprofile --norc "$SCRIPT" -R acme/later --watch 2>&1)
@@ -958,7 +961,7 @@ refute "a failed credit check is not ok"                "NEXT: ok" "$credit_out"
 # the worktree's v1.17.0 is stale; a failed re-read must keep that value rather
 # than empty it, which would let the stale check pass and report ok.
 rm -f "$later/bin/count"
-fail_out=$(cd "$later/repo" && env -i PATH="$later/bin:/usr/bin:/bin" HOME="$later" \
+fail_out=$(cd "$later/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$later/bin:/usr/bin:/bin" HOME="$later" \
            LATER_BEFORE=v1.18.0 LATER_REREAD_FAILS=1 \
            RELEASE_STATUS_WATCH_INTERVAL=0 RELEASE_STATUS_WATCH_TIMEOUT=3 \
            bash --noprofile --norc "$SCRIPT" -R acme/later --watch 2>&1)
@@ -990,7 +993,7 @@ chmod +x "$later/bin/curl"
 registry_run() { # registry_run <watch flag> <VAR=value>...
   rm -f "$later/bin/reg" "$later/bin/wf"; echo 3 >"$later/bin/count"
   local flag="$1" tag="${REG_TAG:-}"; shift
-  reg_out=$(cd "$later/repo" && env -i PATH="$later/bin:/usr/bin:/bin" HOME="$later" \
+  reg_out=$(cd "$later/repo" && env -i GIT_CEILING_DIRECTORIES="$outer" PATH="$later/bin:/usr/bin:/bin" HOME="$later" \
             RELEASE_STATUS_WATCH_INTERVAL=0 RELEASE_STATUS_WATCH_TIMEOUT=3 "$@" \
             bash --noprofile --norc "$SCRIPT" -R acme/later ${tag:+--tag "$tag"} ${flag:+"$flag"} 2>&1)
   reg_st=$?
