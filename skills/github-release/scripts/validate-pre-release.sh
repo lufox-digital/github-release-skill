@@ -6,7 +6,20 @@
 #
 # Output: checklist with PASS/FAIL per item and overall status.
 #
+# Usage: validate-pre-release.sh [--before-tag X.Y.Z]
+#   Without an option: before the release pull request.
+#   --before-tag X.Y.Z: on the merged default branch, directly before the tag.
+#     CHANGELOG.md needs the section of X.Y.Z instead of [Unreleased] content,
+#     and CI results that cannot be read fail instead of warning.
+#
 set -euo pipefail
+
+before_tag=""
+if [[ "${1:-}" == --before-tag ]]; then
+    before_tag="${2:-}"
+    before_tag="${before_tag#v}"
+    [[ "$before_tag" =~ ^[0-9]+\.[0-9]+ ]] || { echo "Usage: ${0##*/} [--before-tag X.Y.Z]" >&2; exit 2; }
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 pass_count=0
@@ -117,7 +130,27 @@ if ((fragment_count > 0)); then
     check "WARN" "Changelog fragments collected" \
         "${fragment_count} fragment(s) in changelog.d/ — run the collect step in the release commit before renaming [Unreleased] (composer changelog:collect where composer.json defines it; roll-changelog.py CHANGELOG.md <version> from the skill-repo skill in a skill repository, which also renames it)"
 fi
-if [[ -f CHANGELOG.md ]]; then
+if [[ -n "$before_tag" && -f CHANGELOG.md ]]; then
+    # The release commit moved the entries out of [Unreleased].
+    section_lines=$(awk -v version="$before_tag" '
+        /^#+ / {
+            level = index($0, " ") - 1
+            if (inside && level <= depth) exit
+            title = $0
+            sub(/^#+ +\[?v?/, "", title)
+            if (!inside && index(title, version) == 1 && substr(title, length(version) + 1) ~ /^([] (]|$)/) {
+                inside = 1; depth = level
+            }
+            next
+        }
+        inside && NF { lines++ }
+        END { print lines + 0 }' CHANGELOG.md)
+    if ((section_lines > 0)); then
+        check "PASS" "CHANGELOG.md [${before_tag}] has content" "${section_lines} line(s)"
+    else
+        check "FAIL" "CHANGELOG.md [${before_tag}] has content" "section not found or empty"
+    fi
+elif [[ -f CHANGELOG.md ]]; then
     if grep -qiE '^#+ *\[?Unreleased\]?' CHANGELOG.md; then
         # Check if there is content between [Unreleased] and the next heading
         unreleased_content=$(sed -n '/^\#\+ *\[*Unreleased\]*/,/^\#\+ *\[*[0-9]/{ /^\#/d; /^$/d; p; }' CHANGELOG.md 2>/dev/null)
@@ -169,6 +202,15 @@ fi
 # ---------------------------------------------------------------------------
 echo ""
 echo "CI status:"
+# On the default branch the next step is the tag, and a registry such as
+# Packagist publishes the tag at once, before any run could still stop it. So
+# runs that are missing or not finished fail there, and with --before-tag on
+# every branch. On a release branch the pull request waits for them, so they
+# only warn.
+ci_open=WARN
+[[ -n "$before_tag" || "$current_branch" == "main" || "$current_branch" == "master" ]] && ci_open=FAIL
+ci_unknown=WARN
+[[ -n "$before_tag" ]] && ci_unknown=FAIL
 if command -v gh &>/dev/null; then
     # Grade the runs of the commit that gets tagged (HEAD) on the current
     # branch and in its merge queue: the queue tests that commit on
@@ -190,7 +232,8 @@ if command -v gh &>/dev/null; then
                      or (.headBranch | startswith("gh-readonly-queue/" + env.CI_BRANCH + "/")))) as $runs
         | [$fetched,
            ($runs | length),
-           ([$runs[] | select(.status != "completed")] | length),
+           ([$runs[] | select(.status != "completed") | .workflowName]
+            | "\(length) \(unique | join(", "))"),
            ([$runs[] | select(.status == "completed" and (ok | not))
                      | . as $r
                      | select(any($runs[]; .workflowDatabaseId == $r.workflowDatabaseId
@@ -233,22 +276,22 @@ if command -v gh &>/dev/null; then
         if [[ -n "$ci_failed" ]]; then
             check "FAIL" "CI checks passing" "${where}: ${ci_failed}"
         elif [[ -n "$ci_unread" ]]; then
-            check "WARN" "CI checks passing" "failed run ${ci_unread} names no failed job, or the jobs could not be read"
+            check "$ci_unknown" "CI checks passing" "failed run ${ci_unread} names no failed job, or the jobs could not be read"
         elif [[ "${ci_total:-0}" == 0 ]]; then
-            check "WARN" "CI checks passing" "no workflow runs for ${where} — pushed yet?"
-        elif [[ "$ci_pending" != 0 ]]; then
-            check "WARN" "CI checks passing" "${ci_pending} of ${ci_total} run(s) for ${where} not finished"
+            check "$ci_open" "CI checks passing" "no workflow runs for ${where} — pushed yet?"
+        elif [[ "${ci_pending%% *}" != 0 ]]; then
+            check "$ci_open" "CI checks passing" "${ci_pending%% *} of ${ci_total} run(s) for ${where} not finished: ${ci_pending#* }"
         elif (( ci_fetched >= ci_limit )); then
             # The list may be cut at the limit, so an unseen run could be red.
-            check "WARN" "CI checks passing" "${ci_fetched} run(s) for ${where} — list may be truncated at ${ci_limit}"
+            check "$ci_unknown" "CI checks passing" "${ci_fetched} run(s) for ${where} — list may be truncated at ${ci_limit}"
         else
             check "PASS" "CI checks passing" "${ci_total} run(s) for ${where}"
         fi
     else
-        check "WARN" "CI checks passing" "run lookup failed for ${current_branch}@${head_sha:0:7}"
+        check "$ci_unknown" "CI checks passing" "run lookup failed for ${current_branch}@${head_sha:0:7}"
     fi
 else
-    check "WARN" "CI checks passing" "gh CLI not available"
+    check "$ci_unknown" "CI checks passing" "gh CLI not available"
 fi
 
 # ---------------------------------------------------------------------------

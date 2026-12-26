@@ -1,0 +1,1 @@
+- `validate-pre-release.sh` fails on `main` and `master` when the runs of HEAD are missing or not finished, and names the unfinished ones; on a release branch they still only warn. Packagist publishes a version at the tag push, so a run that fails after the tag stops nothing

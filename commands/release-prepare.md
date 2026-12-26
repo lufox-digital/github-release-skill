@@ -132,8 +132,15 @@ Remind the user to create the signed tag manually after the PR is merged:
 
 ```bash
 git checkout main && git pull
+<skill scripts dir>/validate-pre-release.sh --before-tag X.Y.Z
 git var GIT_COMMITTER_IDENT   # the tagger
 ```
+
+Do not tag while the item "CI checks passing" fails, nor, in a repository with a
+`CHANGELOG.md`, while the CHANGELOG item fails. When runs are missing or not
+finished, wait for them and run the script again. When no workflow runs on the
+default branch at all, or another item fails, do not wait: report it to the user
+and ask.
 
 If the name and address are right (a repository's own `user.email` overrides the
 global one), tag and push:

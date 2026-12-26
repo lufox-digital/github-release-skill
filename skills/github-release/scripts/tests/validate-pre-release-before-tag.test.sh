@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Lufox Digital GmbH
+# Self-test for the changelog item of "validate-pre-release.sh --before-tag".
+#
+# The merged release commit has an empty [Unreleased] section, because its
+# entries moved under the new version. The check before the release pull
+# request fails there; the one before the tag needs the section of the version.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$HERE/../validate-pre-release.sh"
+fail=0
+
+check() { # check <name> <expected-substring> <actual>
+  case "$3" in
+    *"$2"*) printf 'ok   - %s\n' "$1" ;;
+    *) printf 'FAIL - %s\n       expected to contain: [%s]\n       actual:   [%s]\n' "$1" "$2" "$3"; fail=1 ;;
+  esac
+}
+
+command -v git >/dev/null 2>&1 || { echo "SKIP - git not installed"; exit 0; }
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/repo"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$work/bin/gh"
+chmod +x "$work/bin/gh"
+git -C "$work/repo" init -q -b main
+git -C "$work/repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init
+
+changelog() { # changelog <CHANGELOG.md content> [script options]
+  printf '%s' "$1" >"$work/repo/CHANGELOG.md"; shift
+  (cd "$work/repo" && env -i PATH="$work/bin:$PATH" HOME="$work" bash --noprofile --norc "$SCRIPT" "$@" 2>&1) \
+    | grep 'CHANGELOG.md \['
+}
+
+released=$'# Changelog\n\n## [Unreleased]\n\n## [1.15.0] - 2026-12-25\n\n### Fixed\n\n- A fix.\n\n## [1.14.0] - 2026-12-01\n\n- Older.\n'
+check "without the option the empty [Unreleased] still fails" \
+  "FAIL  CHANGELOG.md [Unreleased] has content (section is empty)" "$(changelog "$released")"
+check "the section of the version passes before its tag" \
+  "PASS  CHANGELOG.md [1.15.0] has content (1 line(s))" "$(changelog "$released" --before-tag v1.15.0)"
+check "a version without a section fails" \
+  "FAIL  CHANGELOG.md [1.15.1] has content" "$(changelog "$released" --before-tag 1.15.1)"
+check "a section of headings only fails" \
+  "FAIL  CHANGELOG.md [1.15.0] has content" "$(changelog $'## [1.15.0]\n\n### Fixed\n\n## [1.14.0]\n\n- Older.\n' --before-tag 1.15.0)"
+check "a pre-release section does not stand in for the version" \
+  "FAIL  CHANGELOG.md [1.15.0] has content" "$(changelog $'## [1.15.0-rc.1]\n\n- A fix.\n' --before-tag 1.15.0)"
+check "a heading without brackets is read" \
+  "PASS  CHANGELOG.md [1.15.0] has content" "$(changelog $'## v1.15.0\n\n- A fix.\n' --before-tag 1.15.0)"
+
+(cd "$work/repo" && bash --noprofile --norc "$SCRIPT" --before-tag >/dev/null 2>&1)
+check "the option without a version is refused" 2 "$?"
+
+exit "$fail"

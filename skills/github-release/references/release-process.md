@@ -141,8 +141,10 @@ another. The green-CI precondition is checked by
 `scripts/validate-pre-release.sh` ("CI checks passing"): a failed run of HEAD
 on the current branch or in its merge queue fails it unless a later run of the
 same workflow succeeded and ran the failed job again with success; a skipped run
-or a skipped job clears nothing. Unfinished or missing runs, a failed run
-without a failed job, and runs whose jobs cannot be read only warn.
+or a skipped job clears nothing. Unfinished or missing runs fail on `main` and
+`master` and only warn on a release branch, whose pull request waits for them. A
+failed run without a failed job, and runs whose jobs cannot be read, warn. With
+`--before-tag X.Y.Z` (Phase 3) all of these fail on every branch.
 
 ### Phase 2: Review and Merge
 
@@ -161,11 +163,31 @@ After the PR is merged into main:
 2. git fetch origin main &&
    [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
      || { echo "ABORT: HEAD != remote tip"; exit 1; }  # MANDATORY pre-tag verification
+   <skill scripts dir>/validate-pre-release.sh --before-tag X.Y.Z  # in the released repository
 3. git var GIT_COMMITTER_IDENT            # the tagger; a repository's own user.email
                                           # overrides the global one, correct it first
    git tag -s vX.Y.Z -m "vX.Y.Z"          # tags main's HEAD
 4. git push origin vX.Y.Z                 # release orchestrator picks it up
 ```
+
+**Wait for the runs of the commit you tag.** With `--before-tag` the item "CI
+checks passing" fails while a run of HEAD on its branch or in its merge queue is
+unfinished or red, or while there is none. Do not tag while this item fails, nor,
+in a repository with a `CHANGELOG.md`, while the CHANGELOG item fails. Waiting
+does not help when no workflow runs on `main` at all, or when another item fails:
+report that and ask.
+
+The tag push itself reaches Packagist through a webhook. For netresearch/nr-vault
+1.15.0 Packagist accepted it two seconds before the release run was created, and
+the first attempt of that run then failed. A gate inside the release workflow is
+too late for such a registry.
+
+The option also asks for the `CHANGELOG.md` section of the version instead of
+`[Unreleased]` content, because the release commit has moved the entries. It
+grades HEAD. When you tag the merge commit of the release PR instead (the
+exception below), read the runs of that commit yourself with
+`gh run list --commit <sha> --limit 100`: at least one is listed, and each
+is completed with the conclusion `success`, `skipped` or `neutral`.
 
 **The pre-tag verification (step 2) is mandatory, not advisory.**
 Bare-repo/worktree layouts can have a stale local `main` that "switch to
@@ -234,7 +256,9 @@ git log --format='%H %an %s' "$RELEASE_MERGE"..origin/main  # every commit in th
   one line above the generated list. The next release's range starts at this
   tag, so its normal reconcile step picks the bump up; nothing else is needed.
 
-Step 2 still runs unchanged: it proves the clone is current. The `git tag` command of step 3 becomes the
+The comparison of HEAD in step 2 still runs unchanged: it proves the clone is
+current. `validate-pre-release.sh --before-tag` does not apply, because it grades
+HEAD; check the runs and the `CHANGELOG.md` section of the merge commit by hand. The `git tag` command of step 3 becomes the
 tag command below, and its resolve check proves where the tag sits before step 4
 pushes it. The CHANGELOG range above ends at `$RELEASE_MERGE` instead of
 `HEAD`, and starts at the tag before it:

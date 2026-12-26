@@ -158,6 +158,13 @@ read it with `gh api repos/<owner>/.github/contents/<path> --jq .content | base6
   the release PR"). When it applies, tag the release PR's merge commit as
   described there and verify the tag resolves to it; otherwise reconcile the
   CHANGELOG first and tag main's HEAD.
+- When you tag main's HEAD, run
+  `<skill scripts dir>/validate-pre-release.sh --before-tag X.Y.Z` from the root of
+  the repository being released. Do not tag while its item "CI checks passing"
+  fails, nor, in a repository with a `CHANGELOG.md`, while the CHANGELOG item fails. When runs are missing or not finished, wait for them
+  and run it again. When no workflow runs on the default branch at all, or another
+  item fails, report it to the user and ask. Under the exception, read the runs of
+  the merge commit as Phase 3 describes.
 - Check the tagger with `git var GIT_COMMITTER_IDENT`: a repository's own
   `user.email` overrides the global one. Correct a wrong one before tagging.
 - Create a **signed, annotated** tag: `git tag -s vX.Y.Z -m "vX.Y.Z"`. Under the
