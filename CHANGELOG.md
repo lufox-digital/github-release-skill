@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 This file starts at 0.12.1. Earlier releases are on the
-[releases page](https://github.com/netresearch/github-release-skill/releases);
+[releases page](https://github.com/lufox-digital/github-release-skill/releases);
 their notes were not backfilled here rather than reconstructed after the fact.
 
 ## [Unreleased]
@@ -366,14 +366,14 @@ their notes were not backfilled here rather than reconstructed after the fact.
   read-only listing was blocked when a later, unrelated line held a version
   token, and once that first match returned early on `-l`, a real tag creation,
   tag deletion or tag force-push further along the same command was never
-  examined ([#105](https://github.com/netresearch/github-release-skill/issues/105)).
+  examined ([#105](https://github.com/lufox-digital/github-release-skill/issues/105)).
 - Splitting the command applied separators wherever they appeared and ignored
   grouping entirely. An invocation inside a subshell, a brace group or a command
   substitution was invisible, while a separator inside a quoted argument split
   one invocation into two and reported a commit message as a lightweight tag.
   A `\"` inside a double-quoted argument was read as the closing quote, which
   hid the invocation that followed
-  ([#112](https://github.com/netresearch/github-release-skill/issues/112)).
+  ([#112](https://github.com/lufox-digital/github-release-skill/issues/112)).
 - The guard blocked forms that create no lightweight tag: the read-only
   inspection flags git treats as implying `--list` (`-n`, `--contains`,
   `--points-at`, `--merged`, `--sort`, `--format`, `--column`, `--ignore-case`),
@@ -388,37 +388,37 @@ their notes were not backfilled here rather than reconstructed after the fact.
   `exclude-from-packaging`, commented out with the reason beside it: the shared
   workflow fails the job when the path does not exist, so an active line would
   break every adopter without that exact file
-  ([#104](https://github.com/netresearch/github-release-skill/issues/104)).
+  ([#104](https://github.com/lufox-digital/github-release-skill/issues/104)).
 - `references/ter-republish.md` no longer names three specific extension
   repositories where a generic phrase carries the same meaning
-  ([#92](https://github.com/netresearch/github-release-skill/issues/92)).
+  ([#92](https://github.com/lufox-digital/github-release-skill/issues/92)).
 - The `netresearch/skill-repo-skill` pre-commit hook moves to v2.0.1.
 
-[Unreleased]: https://github.com/netresearch/github-release-skill/compare/v1.8.0...HEAD
-[1.8.0]: https://github.com/netresearch/github-release-skill/compare/v1.7.5...v1.8.0
-[1.7.5]: https://github.com/netresearch/github-release-skill/compare/v1.7.4...v1.7.5
-[1.7.4]: https://github.com/netresearch/github-release-skill/compare/v1.7.3...v1.7.4
-[1.7.3]: https://github.com/netresearch/github-release-skill/compare/v1.7.2...v1.7.3
-[1.7.2]: https://github.com/netresearch/github-release-skill/compare/v1.7.1...v1.7.2
-[1.7.1]: https://github.com/netresearch/github-release-skill/compare/v1.7.0...v1.7.1
-[1.7.0]: https://github.com/netresearch/github-release-skill/compare/v1.6.3...v1.7.0
-[1.6.3]: https://github.com/netresearch/github-release-skill/compare/v1.6.2...v1.6.3
-[1.6.2]: https://github.com/netresearch/github-release-skill/compare/v1.6.1...v1.6.2
-[1.6.1]: https://github.com/netresearch/github-release-skill/compare/v1.6.0...v1.6.1
-[1.6.0]: https://github.com/netresearch/github-release-skill/compare/v1.5.1...v1.6.0
-[1.5.1]: https://github.com/netresearch/github-release-skill/compare/v1.5.0...v1.5.1
-[1.5.0]: https://github.com/netresearch/github-release-skill/compare/v1.4.0...v1.5.0
-[1.4.0]: https://github.com/netresearch/github-release-skill/compare/v1.3.0...v1.4.0
-[1.3.0]: https://github.com/netresearch/github-release-skill/compare/v1.2.2...v1.3.0
-[1.2.2]: https://github.com/netresearch/github-release-skill/compare/v1.2.1...v1.2.2
-[1.2.1]: https://github.com/netresearch/github-release-skill/compare/v1.2.0...v1.2.1
-[1.2.0]: https://github.com/netresearch/github-release-skill/compare/v1.1.0...v1.2.0
-[1.1.0]: https://github.com/netresearch/github-release-skill/compare/v1.0.4...v1.1.0
-[1.0.4]: https://github.com/netresearch/github-release-skill/compare/v1.0.3...v1.0.4
-[1.0.3]: https://github.com/netresearch/github-release-skill/compare/v1.0.2...v1.0.3
-[1.0.2]: https://github.com/netresearch/github-release-skill/compare/v1.0.1...v1.0.2
-[1.0.1]: https://github.com/netresearch/github-release-skill/compare/v1.0.0...v1.0.1
-[1.0.0]: https://github.com/netresearch/github-release-skill/compare/v0.12.3...v1.0.0
-[0.12.3]: https://github.com/netresearch/github-release-skill/compare/v0.12.2...v0.12.3
-[0.12.2]: https://github.com/netresearch/github-release-skill/compare/v0.12.1...v0.12.2
-[0.12.1]: https://github.com/netresearch/github-release-skill/compare/v0.12.0...v0.12.1
+[Unreleased]: https://github.com/lufox-digital/github-release-skill/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.5...v1.8.0
+[1.7.5]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.4...v1.7.5
+[1.7.4]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.3...v1.7.4
+[1.7.3]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.2...v1.7.3
+[1.7.2]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.1...v1.7.2
+[1.7.1]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.0...v1.7.1
+[1.7.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.6.3...v1.7.0
+[1.6.3]: https://github.com/lufox-digital/github-release-skill/compare/v1.6.2...v1.6.3
+[1.6.2]: https://github.com/lufox-digital/github-release-skill/compare/v1.6.1...v1.6.2
+[1.6.1]: https://github.com/lufox-digital/github-release-skill/compare/v1.6.0...v1.6.1
+[1.6.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.5.1...v1.6.0
+[1.5.1]: https://github.com/lufox-digital/github-release-skill/compare/v1.5.0...v1.5.1
+[1.5.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.2.2...v1.3.0
+[1.2.2]: https://github.com/lufox-digital/github-release-skill/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/lufox-digital/github-release-skill/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.0.4...v1.1.0
+[1.0.4]: https://github.com/lufox-digital/github-release-skill/compare/v1.0.3...v1.0.4
+[1.0.3]: https://github.com/lufox-digital/github-release-skill/compare/v1.0.2...v1.0.3
+[1.0.2]: https://github.com/lufox-digital/github-release-skill/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/lufox-digital/github-release-skill/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/lufox-digital/github-release-skill/compare/v0.12.3...v1.0.0
+[0.12.3]: https://github.com/lufox-digital/github-release-skill/compare/v0.12.2...v0.12.3
+[0.12.2]: https://github.com/lufox-digital/github-release-skill/compare/v0.12.1...v0.12.2
+[0.12.1]: https://github.com/lufox-digital/github-release-skill/compare/v0.12.0...v0.12.1
