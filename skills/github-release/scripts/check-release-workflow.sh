@@ -109,7 +109,8 @@ fi
 echo ""
 echo "Supply chain security:"
 if grep -qE 'anchore/sbom-action|syft|cyclonedx|spdx' <<<"$workflow_content" 2>/dev/null; then
-    match=$(echo "$workflow_content" | grep -oE 'anchore/sbom-action|syft|cyclonedx|spdx' | head -1)
+    match=$(grep -oE 'anchore/sbom-action|syft|cyclonedx|spdx' <<<"$workflow_content")
+    match=${match%%$'\n'*}
     report "PRESENT" "SBOM generation" "$match"
 else
     report "MISSING" "SBOM generation" "anchore/sbom-action or similar"
@@ -119,7 +120,8 @@ fi
 # 6. Signing
 # ---------------------------------------------------------------------------
 if grep -qE 'cosign-installer|cosign|sigstore' <<<"$workflow_content" 2>/dev/null; then
-    match=$(echo "$workflow_content" | grep -oE 'cosign-installer|cosign|sigstore' | head -1)
+    match=$(grep -oE 'cosign-installer|cosign|sigstore' <<<"$workflow_content")
+    match=${match%%$'\n'*}
     report "PRESENT" "Signing" "$match"
 else
     report "MISSING" "Signing" "cosign-installer or similar"
@@ -129,7 +131,8 @@ fi
 # 7. Attestation
 # ---------------------------------------------------------------------------
 if grep -qE 'actions/attest-build-provenance|actions/attest' <<<"$workflow_content" 2>/dev/null; then
-    match=$(echo "$workflow_content" | grep -oE 'actions/attest-build-provenance|actions/attest' | head -1)
+    match=$(grep -oE 'actions/attest-build-provenance|actions/attest' <<<"$workflow_content")
+    match=${match%%$'\n'*}
     report "PRESENT" "Attestation" "$match"
 else
     report "MISSING" "Attestation" "actions/attest-build-provenance or similar"
