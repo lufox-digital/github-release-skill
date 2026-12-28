@@ -155,7 +155,7 @@ check "v3.1.0 credits @jonasgwozdz" 1 "$(credited "$rewritten_brand" @jonasgwozd
 check "v3.1.0 credits @CybotTM"     1 "$(credited "$rewritten_brand" @CybotTM)"
 
 # --- the CI stub --------------------------------------------------------------
-is_stub() { printf '%s' "$1" | grep -qiE 'see CHANGELOG\.md for details' && echo 1 || echo 0; }
+is_stub() { grep -qiE 'see CHANGELOG\.md for details' <<<"$1" && echo 1 || echo 0; }
 check "CI stub body detected"                  1 "$(is_stub 'Release v1.2.3 — see CHANGELOG.md for details')"
 check "narrative is not a stub"                0 "$(is_stub "$narrative")"
 
@@ -169,7 +169,7 @@ code authors: @alice @bob'
 check "harvest header does not become a person" "@alice @bob " "$(extract_people "$harvest_output")"
 
 # --- hand-written Contributors section ----------------------------------------
-has_section() { printf '%s' "$1" | grep -qiE '^#+ *Contributors' && echo 1 || echo 0; }
+has_section() { grep -qiE '^#+ *Contributors' <<<"$1" && echo 1 || echo 0; }
 check "hand-written Contributors section flagged" 1 "$(has_section '## Contributors
 - @alice')"
 check "inline credit is not a section"            0 "$(has_section "$narrative")"

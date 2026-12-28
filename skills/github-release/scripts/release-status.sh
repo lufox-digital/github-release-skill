@@ -504,7 +504,7 @@ fi
 # would otherwise read as "ok" for a version released long ago. Fetch first.
 stale=0
 if [ "$version_source" != "tag" ] && [ -n "$declared" ] && [ -n "$latest" ] && [ "$declared" != "${latest#v}" ]; then
-  if printf '%s\n%s\n' "$declared" "${latest#v}" | sort -V | head -1 | grep -qx "$declared"; then
+  if [ "$(printf '%s\n%s\n' "$declared" "${latest#v}" | sort -V | head -1)" = "$declared" ]; then
     stale=1
     if [ "$version_source" = "remote" ]; then
       # The files came from the named repository, so no local fetch changes
