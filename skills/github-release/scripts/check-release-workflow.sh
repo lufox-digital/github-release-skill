@@ -54,14 +54,14 @@ workflow_content=$(cat "$WORKFLOW")
 # ---------------------------------------------------------------------------
 echo ""
 echo "Triggers:"
-if echo "$workflow_content" | grep -qE "tags:[[:space:]]*\[?['\"]?v\*" 2>/dev/null || \
-   echo "$workflow_content" | grep -qE "^[[:space:]]+-[[:space:]]+['\"]?v\*" 2>/dev/null; then
+if grep -qE "tags:[[:space:]]*\[?['\"]?v\*" <<<"$workflow_content" 2>/dev/null || \
+   grep -qE "^[[:space:]]+-[[:space:]]+['\"]?v\*" <<<"$workflow_content" 2>/dev/null; then
     report "PRESENT" "Push tag trigger (v*)"
 else
     report "MISSING" "Push tag trigger (v*)"
 fi
 
-if echo "$workflow_content" | grep -q 'workflow_dispatch' 2>/dev/null; then
+if grep -q 'workflow_dispatch' <<<"$workflow_content" 2>/dev/null; then
     report "PRESENT" "workflow_dispatch trigger"
 else
     report "MISSING" "workflow_dispatch trigger"
@@ -72,19 +72,19 @@ fi
 # ---------------------------------------------------------------------------
 echo ""
 echo "Permissions:"
-if echo "$workflow_content" | grep -qE 'id-token[[:space:]]*:[[:space:]]*write' 2>/dev/null; then
+if grep -qE 'id-token[[:space:]]*:[[:space:]]*write' <<<"$workflow_content" 2>/dev/null; then
     report "PRESENT" "id-token: write"
 else
     report "MISSING" "id-token: write"
 fi
 
-if echo "$workflow_content" | grep -qE 'attestations[[:space:]]*:[[:space:]]*write' 2>/dev/null; then
+if grep -qE 'attestations[[:space:]]*:[[:space:]]*write' <<<"$workflow_content" 2>/dev/null; then
     report "PRESENT" "attestations: write"
 else
     report "MISSING" "attestations: write"
 fi
 
-if echo "$workflow_content" | grep -qE 'contents[[:space:]]*:[[:space:]]*write' 2>/dev/null; then
+if grep -qE 'contents[[:space:]]*:[[:space:]]*write' <<<"$workflow_content" 2>/dev/null; then
     report "PRESENT" "contents: write"
 else
     report "MISSING" "contents: write"
@@ -95,9 +95,9 @@ fi
 # ---------------------------------------------------------------------------
 echo ""
 echo "Reusable workflows:"
-if echo "$workflow_content" | grep -qE 'lufox-digital/typo3-ci-workflows' 2>/dev/null; then
+if grep -qE 'lufox-digital/typo3-ci-workflows' <<<"$workflow_content" 2>/dev/null; then
     report "PRESENT" "lufox-digital/typo3-ci-workflows"
-elif echo "$workflow_content" | grep -qE 'lufox-digital/\.github' 2>/dev/null; then
+elif grep -qE 'lufox-digital/\.github' <<<"$workflow_content" 2>/dev/null; then
     report "PRESENT" "lufox-digital/.github reusable workflows"
 else
     report "MISSING" "Lufox reusable workflows" "lufox-digital/typo3-ci-workflows or lufox-digital/.github"
@@ -108,8 +108,9 @@ fi
 # ---------------------------------------------------------------------------
 echo ""
 echo "Supply chain security:"
-if echo "$workflow_content" | grep -qE 'anchore/sbom-action|syft|cyclonedx|spdx' 2>/dev/null; then
-    match=$(echo "$workflow_content" | grep -oE 'anchore/sbom-action|syft|cyclonedx|spdx' | head -1)
+if grep -qE 'anchore/sbom-action|syft|cyclonedx|spdx' <<<"$workflow_content" 2>/dev/null; then
+    match=$(grep -oE 'anchore/sbom-action|syft|cyclonedx|spdx' <<<"$workflow_content")
+    match=${match%%$'\n'*}
     report "PRESENT" "SBOM generation" "$match"
 else
     report "MISSING" "SBOM generation" "anchore/sbom-action or similar"
@@ -118,8 +119,9 @@ fi
 # ---------------------------------------------------------------------------
 # 6. Signing
 # ---------------------------------------------------------------------------
-if echo "$workflow_content" | grep -qE 'cosign-installer|cosign|sigstore' 2>/dev/null; then
-    match=$(echo "$workflow_content" | grep -oE 'cosign-installer|cosign|sigstore' | head -1)
+if grep -qE 'cosign-installer|cosign|sigstore' <<<"$workflow_content" 2>/dev/null; then
+    match=$(grep -oE 'cosign-installer|cosign|sigstore' <<<"$workflow_content")
+    match=${match%%$'\n'*}
     report "PRESENT" "Signing" "$match"
 else
     report "MISSING" "Signing" "cosign-installer or similar"
@@ -128,8 +130,9 @@ fi
 # ---------------------------------------------------------------------------
 # 7. Attestation
 # ---------------------------------------------------------------------------
-if echo "$workflow_content" | grep -qE 'actions/attest-build-provenance|actions/attest' 2>/dev/null; then
-    match=$(echo "$workflow_content" | grep -oE 'actions/attest-build-provenance|actions/attest' | head -1)
+if grep -qE 'actions/attest-build-provenance|actions/attest' <<<"$workflow_content" 2>/dev/null; then
+    match=$(grep -oE 'actions/attest-build-provenance|actions/attest' <<<"$workflow_content")
+    match=${match%%$'\n'*}
     report "PRESENT" "Attestation" "$match"
 else
     report "MISSING" "Attestation" "actions/attest-build-provenance or similar"

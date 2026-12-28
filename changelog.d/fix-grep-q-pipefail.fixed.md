@@ -1,0 +1,1 @@
+- `check-release-workflow.sh` reads the workflow text without a pipe into `grep -q`. Under `pipefail` such a pipe can fail although the text matches, and the check then reported an existing entry as missing. `release-status.sh` compares the older version directly.
