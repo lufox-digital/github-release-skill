@@ -64,7 +64,21 @@ gh attestation verify <repo>-<tag>-source.tar.gz --repo <owner>/<repo> \
   --signer-workflow lufox-digital/.github/.github/workflows/release-source-archive.yml
 ```
 
-Releases published before the organisation rename (2026-12-04) are signed with the old identity `https://github.com/netresearch/…`. Do not widen the patterns above to the old name: `netresearch` is now another organisation. Verify such a release with `gh attestation verify <file> --owner netresearch --format json` and check that `.[].verificationResult.signature.certificate.sourceRepositoryOwnerIdentifier` is `151247`, the immutable ID of our organisation (path derived from the sigstore-go source, not yet tried on a real release).
+Releases published before the organisation rename (2026-12-04) are signed with the old identity `https://github.com/netresearch/…`. Do not widen the patterns above to the old name. Verify such a release against the immutable ID of our organisation (`151247`) and a signing time before the rename instead (tested on 2026-12-28 with gh 2.108.0 on `SHA256SUMS.txt` of github-release-skill v1.7.0):
+
+```bash
+set -o pipefail
+FILE=my-project-v1.2.3-source.tar.gz   # an archive; checksum and signature files can lack a build provenance
+gh attestation download "$FILE" --owner lufox-digital
+BUNDLE=$(ls sha256?"$(sha256sum "$FILE" | cut -d' ' -f1)".jsonl)   # the download wrote this file; ? is a colon, on Windows a dash
+TZ=UTC gh attestation verify "$FILE" \
+  --bundle "$BUNDLE" --repo netresearch/my-project --format json \
+  --signer-workflow netresearch/.github/.github/workflows/release-source-archive.yml \
+  | jq -e 'length > 0 and all(.[]; .verificationResult.signature.certificate.sourceRepositoryOwnerIdentifier == "151247"
+      and (.verificationResult.verifiedTimestamps | length > 0 and all(.[]; (.timestamp | sub("\\.[0-9]+"; "") | fromdateiso8601) < ("2026-12-04T07:05:24Z" | fromdateiso8601))))'
+```
+
+The file is ours when the last command prints `true` and exits 0. Without `--bundle`, `gh` does not find the attestation. `--signer-workflow` names the workflow that published the release: without it, a file that another workflow of the organisation attested passes too. For a skill it is `netresearch/skill-repo-skill/.github/workflows/release.yml` (used for the test), for a TYPO3 extension `netresearch/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml`, for a Go application `netresearch/.github/.github/workflows/release-go-app.yml`. Extension releases from before that workflow existed (2026-04-23) name `netresearch/typo3-ci-workflows/.github/workflows/release.yml` or the extension's own `netresearch/<repo>/.github/workflows/release.yml`, and a project with its own release workflow names that file in the same form. Exit 4 can also mean that you named the wrong workflow: look up which one the repository used at that tag before you call the file foreign.
 
 ### Level 2 alternative: your own build command
 
