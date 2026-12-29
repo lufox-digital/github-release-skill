@@ -57,28 +57,35 @@ jobs:
 
 On the tag push it checks out the tag (refusing a lightweight one), builds `<repo>-<tag>-source.tar.gz` with `git archive --format=tar | gzip -9 -n`, generates SPDX and CycloneDX SBOMs, attests build provenance and the SBOM, writes `checksums.txt`, signs every file with Cosign, and creates the release last: a draft, every file uploaded with per-asset retries, then published. Because the build runs inside a reusable the project cannot edit, the provenance is **SLSA Build Level 3** — GitHub: "Artifact attestations by itself provides SLSA v1.0 Build Level 2. Reusable workflows can provide isolation between the build process and the calling workflow, to meet SLSA v1.0 Build Level 3." The first caller is [lufox-digital/timetracker](https://github.com/lufox-digital/timetracker/blob/main/.github/workflows/release.yml).
 
-Verification names the reusable as the signer; `--repo` alone checks the signer against the caller repository and fails:
+Verification names the reusable as the signer and the tag as the source. `--repo` alone checks the signer against the caller repository and fails. Without `--source-ref`, a genuine archive of an older release passes under a newer file name:
 
 ```bash
 gh attestation verify <repo>-<tag>-source.tar.gz --repo <owner>/<repo> \
-  --signer-workflow lufox-digital/.github/.github/workflows/release-source-archive.yml
+  --signer-workflow lufox-digital/.github/.github/workflows/release-source-archive.yml \
+  --source-ref refs/tags/<tag>
 ```
+
+This reusable runs on a tag push, so the certificate names the tag. When the check fails, read what `gh` got instead:
+
+- `got refs/tags/<other tag>`: the file belongs to another release.
+- `got refs/heads/<branch>`: somebody started the release workflow with `workflow_dispatch` on a branch. Repeat the check without `--source-ref`, and compare the hash of the file with the digest that `gh release view <tag> --repo <owner>/<repo> --json assets` shows. Only this comparison then ties the file to the release.
 
 Releases published before the organisation rename (2026-12-04) are signed with the old identity `https://github.com/netresearch/…`. Do not widen the patterns above to the old name. Verify such a release against the immutable ID of our organisation (`151247`) and a signing time before the rename instead (tested on 2026-12-28 with gh 2.108.0 on `SHA256SUMS.txt` of github-release-skill v1.7.0):
 
 ```bash
 set -o pipefail
-FILE=my-project-v1.2.3-source.tar.gz   # an archive; checksum and signature files can lack a build provenance
+TAG=v1.2.3
+FILE=my-project-$TAG-source.tar.gz   # an archive; checksum and signature files can lack a build provenance
 gh attestation download "$FILE" --owner lufox-digital
 BUNDLE=$(ls sha256?"$(sha256sum "$FILE" | cut -d' ' -f1)".jsonl)   # the download wrote this file; ? is a colon, on Windows a dash
 TZ=UTC gh attestation verify "$FILE" \
-  --bundle "$BUNDLE" --repo netresearch/my-project --format json \
+  --bundle "$BUNDLE" --repo netresearch/my-project --source-ref "refs/tags/$TAG" --format json \
   --signer-workflow netresearch/.github/.github/workflows/release-source-archive.yml \
   | jq -e 'length > 0 and all(.[]; .verificationResult.signature.certificate.sourceRepositoryOwnerIdentifier == "151247"
       and (.verificationResult.verifiedTimestamps | length > 0 and all(.[]; (.timestamp | sub("\\.[0-9]+"; "") | fromdateiso8601) < ("2026-12-04T07:05:24Z" | fromdateiso8601))))'
 ```
 
-The file is ours when the last command prints `true` and exits 0. Without `--bundle`, `gh` does not find the attestation. `--signer-workflow` names the workflow that published the release: without it, a file that another workflow of the organisation attested passes too. For a skill it is `netresearch/skill-repo-skill/.github/workflows/release.yml` (used for the test), for a TYPO3 extension `netresearch/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml`, for a Go application `netresearch/.github/.github/workflows/release-go-app.yml`. Extension releases from before that workflow existed (2026-04-23) name `netresearch/typo3-ci-workflows/.github/workflows/release.yml` or the extension's own `netresearch/<repo>/.github/workflows/release.yml`, and a project with its own release workflow names that file in the same form. Exit 4 can also mean that you named the wrong workflow: look up which one the repository used at that tag before you call the file foreign.
+The file is ours when the last command prints `true` and exits 0. Without `--bundle`, `gh` does not find the attestation. `--signer-workflow` names the workflow that published the release: without it, a file that another workflow of the organisation attested passes too. For a skill it is `netresearch/skill-repo-skill/.github/workflows/release.yml` (used for the test), for a TYPO3 extension `netresearch/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml`, for a Go application `netresearch/.github/.github/workflows/release-go-app.yml`. Extension releases from before that workflow existed (2026-04-23) name `netresearch/typo3-ci-workflows/.github/workflows/release.yml` or the extension's own `netresearch/<repo>/.github/workflows/release.yml`, and a project with its own release workflow names that file in the same form. Exit 4 can also mean that you named the wrong workflow: look up which one the repository used at that tag before you call the file foreign. If `gh` prints `got refs/heads/<branch>`, the release was started with `workflow_dispatch`; follow the step for that case above the block.
 
 ### Level 2 alternative: your own build command
 
@@ -86,7 +93,8 @@ The file is ours when the last command prints `true` and exits 0. Without `--bun
 
 ```bash
 gh attestation verify <file> --repo <owner>/<repo> \
-  --signer-workflow lufox-digital/.github/.github/workflows/attest-release-files.yml
+  --signer-workflow lufox-digital/.github/.github/workflows/attest-release-files.yml \
+  --source-ref refs/tags/<tag>
 ```
 
 ## Generic Release Workflow Structure

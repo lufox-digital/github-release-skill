@@ -97,17 +97,19 @@ When the release is built by a **reusable** workflow (`uses: org/.github/.github
 Consequences:
 
 - `gh attestation verify <artifact> --repo <consumer>` **fails** with a terse `Error: verifying with issuer "sigstore.dev"`. `--repo` names the artifact's repository, not the signer. You must add `--signer-workflow <org>/.github/.github/workflows/release-go-app.yml` (or `--signer-repo <org>/.github`). Same for `oci://` container attestations.
+- Add `--source-ref refs/tags/<tag>` when the release workflow runs on a tag push or on `release: published`. Without it, a genuine file of an older release passes under a newer file name. Measured with gh 2.108.0: the archive of timetracker 7.0.0 under the name of 7.2.1 gives exit 0 without the option and exit 1 with it. The error names what `gh` got: `refs/tags/<other tag>` means that the file belongs to another release. `refs/heads/<branch>` means that somebody started the workflow with `workflow_dispatch`; only then repeat the check without the option, and compare the hash of the file with the digest that `gh release view <tag> --repo <consumer> --json assets` shows.
 - `cosign verify-blob` must pin `--certificate-identity-regexp` to the reusable workflow, e.g. `^https://github\.com/org/\.github/\.github/workflows/release-go-app\.yml@` — a loose `https://github.com/org/.*` accepts a signature from any workflow in any repo of that org.
 
-The instructions a CI-appended "Verify your download" block emits must reflect this. If the block hands out `gh attestation verify --repo <consumer>` without `--signer-workflow`, every user who follows it gets a verification failure on a perfectly valid artifact (and may conclude it is compromised). Fix the emitting workflow at the source (`golib-create-release.yml` already documents the pitfall in its "Verify Cosign signature" step; the go-app orchestrator needed the same fix). Correct any already-published release bodies with `gh release edit --notes-file` — the tag is not affected.
+A CI-appended "Verify your download" block must name `--signer-workflow`, and it should name `--source-ref`. A missing `--source-ref` rejects no genuine file: add it in the emitting workflow for the next releases, and leave published notes as they are. A missing `--signer-workflow` does harm. If the block hands out `gh attestation verify --repo <consumer>` without `--signer-workflow`, every user who follows it gets a verification failure on a perfectly valid artifact (and may conclude it is compromised). Fix the emitting workflow at the source (`golib-create-release.yml` already documents the pitfall in its "Verify Cosign signature" step; the go-app orchestrator needed the same fix). Correct any already-published release bodies with `gh release edit --notes-file` — the tag is not affected.
 
 **A successful `gh attestation verify` is silent when stdout is not a terminal — read the exit code, and prove the check can fail.** Run from a script or a tool call it prints nothing at all on success (measured with gh 2.83 on a GitHub-issued SLSA attestation), so "no output" is indistinguishable from "the command did nothing". Gate on `$?`, and confirm the instrument once against a tampered copy: appending a single byte changes the digest, the attestation lookup answers `HTTP 404: Not Found (…/attestations/sha256:…)` and the exit code is 1. Without that negative control a verification claim only says the command ran.
 
 ```bash
 W=<org>/.github/.github/workflows/<signer>.yml   # the repo's own workflow signed: W=<org>/<repo>/.github/workflows/<signer>.yml
-gh attestation verify "$f" --repo "$R" --signer-workflow "$W"; echo "rc=$?"          # expect rc=0, no output
+T=refs/tags/<tag>
+gh attestation verify "$f" --repo "$R" --signer-workflow "$W" --source-ref "$T"; echo "rc=$?"          # expect rc=0, no output
 cp "$f" /tmp/t.tar.gz && printf x >> /tmp/t.tar.gz
-gh attestation verify /tmp/t.tar.gz --repo "$R" --signer-workflow "$W"; echo "rc=$?" # expect 404, rc=1
+gh attestation verify /tmp/t.tar.gz --repo "$R" --signer-workflow "$W" --source-ref "$T"; echo "rc=$?" # expect 404, rc=1
 ```
 
 **`gh attestation verify` takes exactly one artifact per call.** A glob such as `gh attestation verify dist/*.zip` expands to several arguments, and gh then stops with `too many arguments` and exit code 1 before it checks anything (measured with gh 2.102.0). Loop over the files, print each exit code, and let the last line fail when any file failed:
@@ -115,7 +117,7 @@ gh attestation verify /tmp/t.tar.gz --repo "$R" --signer-workflow "$W"; echo "rc
 ```bash
 failed=0
 for f in dist/*.zip; do
-  gh attestation verify "$f" --repo "$R" --signer-workflow "$W"
+  gh attestation verify "$f" --repo "$R" --signer-workflow "$W" --source-ref "$T"
   rc=$?
   printf '%s rc=%s\n' "$f" "$rc"
   [ "$rc" -eq 0 ] || failed=1
@@ -142,11 +144,12 @@ GitHub's native attestation system using `actions/attest@v4`:
 
 ```bash
 gh attestation verify artifact.tar.gz --repo org-name/repo-name \
-  --signer-workflow org-name/.github/.github/workflows/release.yml
+  --signer-workflow org-name/.github/.github/workflows/release.yml \
+  --source-ref refs/tags/<tag>
 # signed by a workflow of the repository itself: org-name/repo-name/.github/workflows/release.yml
 ```
 
-This checks that GitHub holds an attestation for the digest of the artifact, that it came from this repository, and that this workflow signed it.
+This checks that GitHub holds an attestation for the digest of the artifact, that it came from this repository, that this workflow signed it, and that it ran for this tag. When the check fails because of the tag, follow the point on `--source-ref` in *Verifying a release built by a reusable workflow*.
 
 **Name the repository, not only the owner.** With `--owner`, an artifact of every repository of the organisation passes. `--signer-workflow` does not close that gap, because one reusable workflow signs for many repositories (found by CodeRabbit on 2026-12-29 in published instructions; the same file passed with `--owner` and failed with the `--repo` of a sibling).
 
@@ -245,7 +248,7 @@ command nobody executes.
 
 | What to Verify | Command |
 |----------------|---------|
-| GitHub attestation | `gh attestation verify <artifact> --repo <org>/<repo> --signer-workflow <org>/<signer-repo>/.github/workflows/<file>.yml` |
+| GitHub attestation | `gh attestation verify <artifact> --repo <org>/<repo> --signer-workflow <org>/<signer-repo>/.github/workflows/<file>.yml --source-ref refs/tags/<tag>` |
 | Cosign blob signature | `cosign verify-blob --certificate-oidc-issuer <issuer> --certificate-identity-regexp <pattern> <artifact>` |
 | Container signature | `cosign verify <image> --certificate-oidc-issuer <issuer> --certificate-identity-regexp <pattern>` |
 | SBOM contents | `syft <artifact>` or `grype sbom:sbom.spdx.json` (for vulnerability scan) |
