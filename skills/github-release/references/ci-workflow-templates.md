@@ -73,11 +73,12 @@ gh attestation download "$FILE" --owner lufox-digital
 BUNDLE="sha256:$(sha256sum "$FILE" | cut -d' ' -f1).jsonl"   # the download wrote this file
 TZ=UTC gh attestation verify "$FILE" \
   --bundle "$BUNDLE" --owner netresearch --format json \
+  --signer-workflow netresearch/.github/.github/workflows/release-source-archive.yml \
   | jq -e 'length > 0 and all(.[]; .verificationResult.signature.certificate.sourceRepositoryOwnerIdentifier == "151247"
       and (.verificationResult.verifiedTimestamps | length > 0 and all(.[]; (.timestamp | sub("\\.[0-9]+"; "") | fromdateiso8601) < ("2026-12-04T07:05:24Z" | fromdateiso8601))))'
 ```
 
-The file is ours when the last command prints `true` and exits 0. Without `--bundle`, `gh` does not find the attestation.
+The file is ours when the last command prints `true` and exits 0. Without `--bundle`, `gh` does not find the attestation. `--signer-workflow` names the workflow that published the release: without it, a file that another workflow of the organisation attested passes too. For a skill it is `netresearch/skill-repo-skill/.github/workflows/release.yml` (used for the test), for a TYPO3 extension `netresearch/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml`, for a Go application `netresearch/.github/.github/workflows/release-go-app.yml`. Extension releases from before that workflow existed (2026-04-23) name `netresearch/typo3-ci-workflows/.github/workflows/release.yml` or the extension's own `netresearch/<repo>/.github/workflows/release.yml`, and a project with its own release workflow names that file in the same form. Exit 4 can also mean that you named the wrong workflow: look up which one the repository used at that tag before you call the file foreign.
 
 ### Level 2 alternative: your own build command
 
