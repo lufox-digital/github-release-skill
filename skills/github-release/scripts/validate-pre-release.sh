@@ -191,7 +191,20 @@ elif [[ -f CHANGELOG.md ]]; then
         check "FAIL" "CHANGELOG.md [Unreleased] section" "section not found"
     fi
 else
-    check "FAIL" "CHANGELOG.md exists" "file not found"
+    # A repository can keep its history in the release notes alone. A changelog
+    # that the last release had, or that changelog.d/ feeds, must not be missing.
+    changelog_source=""
+    last_tag=$(git describe --tags --abbrev=0 2>/dev/null || true)
+    if [[ -d changelog.d ]]; then
+        changelog_source="changelog.d/ feeds it"
+    elif [[ -n "$last_tag" ]] && git cat-file -e "${last_tag}:./CHANGELOG.md" 2>/dev/null; then
+        changelog_source="${last_tag} has it"
+    fi
+    if [[ -n "$changelog_source" ]]; then
+        check "FAIL" "CHANGELOG.md exists" "file not found, but ${changelog_source}"
+    else
+        check "WARN" "CHANGELOG.md exists" "file not found: this repository keeps no changelog"
+    fi
 fi
 
 # publish-to-ter.yml of typo3-ci-workflows sends the first 1900 characters of
