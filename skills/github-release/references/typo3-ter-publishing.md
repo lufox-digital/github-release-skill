@@ -311,10 +311,11 @@ the page of its bot check. So the status alone proves nothing, and the title
 decides:
 
 ```bash
-page=$(curl -sS -w '\nHTTP %{http_code}\n' "https://extensions.typo3.org/package/<vendor>/<package>")
-if grep -q "<title>Composer package" <<<"$page"; then echo "listed from Packagist"
+url="https://extensions.typo3.org/package/<vendor>/<package>"
+if ! page=$(curl -sS -w '\nHTTP %{http_code}\n' "$url"); then echo "unknown: request failed"
+elif grep -q "<title>Composer package" <<<"$page"; then echo "listed from Packagist"
 elif grep -q '^HTTP 404$' <<<"$page"; then echo "not listed"
-else echo "unknown: request failed or bot check, conclude nothing"; fi
+else echo "unknown: bot check or another page, conclude nothing"; fi
 ```
 
 An older refusal, "The user is not allowed to access this extension", has a

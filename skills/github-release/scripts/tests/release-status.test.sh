@@ -1043,7 +1043,7 @@ cat >"$later/bin/gh-contents" <<'STUB'
 d=$(dirname "$0")
 n=$(( $(cat "$d/wf" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$d/wf"
 if [ "$n" -le "${WF_FAILS:-0}" ]; then echo "${WF_ERROR:-gh: Server Error (HTTP 502)}" >&2; exit 1; fi
-printf '%s\n' "${WF_BODY:-token: TYPO3_TER_ACCESS_TOKEN}" | base64
+printf '%s\n' "${WF_BODY:-{jobs: {ter: {uses: ./.github/workflows/publish-to-ter.yml, secrets: {TYPO3_TER_ACCESS_TOKEN: x\}\}\}\}}" | base64
 STUB
 chmod +x "$later/bin/gh-contents"
 cat >"$later/bin/curl" <<'STUB'
@@ -1064,28 +1064,104 @@ registry_run --watch REG_AFTER=2 WF_FAILS=1 RELEASE_STATUS_REGISTRY_TIMEOUT=10
 check  "TER: an unread release.yml is asked again"      "lookups=2;" "lookups=$(cat "$later/bin/reg" 2>/dev/null);"
 registry_run --watch WF_FAILS=99 WF_ERROR="gh: Not Found (HTTP 404)" RELEASE_STATUS_REGISTRY_TIMEOUT=10
 refute "TER: no release.yml is not waited for"          "not served yet" "$reg_out"
-registry_run --watch REG_AFTER=999999 WF_BODY="  # disabled until TYPO3_TER_ACCESS_TOKEN is configured" RELEASE_STATUS_REGISTRY_TIMEOUT=0
-refute "TER: a secret named in a comment is no upload"  "TER" "$reg_out"
-check  "TER: a comment alone leaves nothing to wait for" "status=0;" "status=$reg_st;"
-# The upload is switched off although the secret is passed.
-registry_run --watch REG_AFTER=999999 WF_BODY="    uses: acme/ci/.github/workflows/release-typo3-extension.yml@main
-      skip-ter: true  # TER lists it from Packagist
-      token: TYPO3_TER_ACCESS_TOKEN" RELEASE_STATUS_REGISTRY_TIMEOUT=0
-refute "TER: skip-ter true is no upload"                "TER" "$reg_out"
-for wf in "      token: TYPO3_TER_ACCESS_TOKEN  # org secret" \
-  "    uses: acme/ci/.github/workflows/release-typo3-extension.yml@main
-    secrets: inherit" \
-  "    uses: acme/ci/.github/workflows/publish-to-ter.yml@main
-    secrets: inherit" \
-  "    uses: ./.github/workflows/publish-to-ter.yml
-    secrets: inherit" \
-  "      skip-ter: true
-      run: tailor ter:publish 1.17.0" \
-  "      skip-ter: false
-      token: TYPO3_TER_ACCESS_TOKEN"; do
-  registry_run --watch REG_AFTER=999999 WF_BODY="$wf" RELEASE_STATUS_REGISTRY_TIMEOUT=0
-  check  "TER: an upload counts: ${wf##* }"             "not served by: TER" "$reg_out"
-done
+# Which jobs of release.yml upload to TER. The version never arrives, so an upload
+# shows as "not served by: TER" and no upload as ok.
+real_yq=$(command -v yq || true)
+ter_case() { # expected(upload|none) label body [no-yq]
+  local want="$1" label="$2"
+  # The search path of the test may hold a yq or not, so each case fixes it. The
+  # old file goes first: writing through a link would overwrite the real yq.
+  rm -f "$later/bin/yq"
+  if [ "${4:-}" = "no-yq" ]; then
+    printf '#!/usr/bin/env bash\nexit 1\n' >"$later/bin/yq"; chmod +x "$later/bin/yq"
+  elif [ -n "$real_yq" ]; then
+    ln -s "$real_yq" "$later/bin/yq"
+  else
+    echo "skip - TER: $label (no yq here)"; return
+  fi
+  registry_run --watch REG_AFTER=999999 WF_BODY="$3" RELEASE_STATUS_REGISTRY_TIMEOUT=0
+  rm -f "$later/bin/yq"
+  if [ "$want" = upload ]; then
+    check "TER: $label" "not served by: TER" "$reg_out"
+  else
+    refute "TER: $label" "TER" "$reg_out"
+    check "TER: $label, exit 0" "status=0;" "status=$reg_st;"
+  fi
+}
+ter_job='  ter:
+    uses: ./.github/workflows/publish-to-ter.yml
+    secrets: inherit'
+full_job='  release:
+    uses: acme/ci/.github/workflows/release-typo3-extension.yml@main
+    secrets:
+      TYPO3_TER_ACCESS_TOKEN: x
+    with:'
+own_job='  own:
+    runs-on: ubuntu-latest
+    steps:
+      - run: tailor ter:publish 1.17.0'
+ter_case none   "a secret named in a comment is no upload" 'jobs:
+  release:
+    uses: acme/ci/.github/workflows/release.yml@main
+    # disabled until TYPO3_TER_ACCESS_TOKEN is configured'
+ter_case none   "skip-ter true is no upload" "jobs:
+$full_job
+      skip-ter: true  # TER lists it from Packagist"
+ter_case none   "a name is no command" "name: Release (without ter:publish)
+jobs:
+$full_job
+      skip-ter: true"
+ter_case none   "a job switched off is no upload" 'jobs:
+  ter:
+    if: false
+    uses: acme/ci/.github/workflows/publish-to-ter.yml@main'
+ter_case upload "skip-ter false is an upload" "jobs:
+$full_job
+      skip-ter: false"
+ter_case upload "inherited secrets are an upload" "jobs:
+$ter_job"
+ter_case upload "an own tailor step is an upload" "jobs:
+$own_job"
+ter_case upload "the secret passed to another workflow is an upload" 'jobs:
+  release:
+    uses: acme/ci/.github/workflows/release.yml@main
+    secrets:
+      token: from TYPO3_TER_ACCESS_TOKEN'
+ter_case upload "another job uploads beside skip-ter" "jobs:
+$full_job
+      skip-ter: true
+$own_job"
+ter_case none   "without yq, a comment is no upload" 'jobs:
+  release:
+    uses: acme/ci/.github/workflows/release.yml@main
+    # disabled until TYPO3_TER_ACCESS_TOKEN is configured' no-yq
+ter_case none   "a command in a comment of a step is no upload" 'jobs:
+  own:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo ok
+          # tailor ter:publish 1.17.0'
+ter_case upload "the secret in the env of the workflow is an upload" 'env:
+  TOKEN: from TYPO3_TER_ACCESS_TOKEN
+jobs:
+  own:
+    runs-on: ubuntu-latest
+    steps:
+      - run: make ter-publish'
+ter_case upload "without yq, the passed secret is an upload" "jobs:
+$full_job
+      skip-ter: false" no-yq
+ter_case none   "without yq, skip-ter true is no upload" "name: Release (without ter:publish)
+jobs:
+$full_job
+      skip-ter: true  # TER lists it from Packagist" no-yq
+ter_case upload "without yq, inherited secrets are an upload" "jobs:
+$ter_job" no-yq
+ter_case upload "without yq, an own step beside skip-ter is an upload" "jobs:
+$full_job
+      skip-ter: true
+$own_job" no-yq
 
 # The guard is a case pattern over the value gh returned; a JSON error body
 # contains characters a tag cannot.
