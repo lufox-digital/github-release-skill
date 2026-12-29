@@ -141,10 +141,13 @@ GitHub's native attestation system using `actions/attest@v4`:
 ### Verification
 
 ```bash
-gh attestation verify artifact.tar.gz --owner org-name
+gh attestation verify artifact.tar.gz --repo org-name/repo-name \
+  --signer-workflow org-name/.github/.github/workflows/release.yml   # omit when the repository's own workflow signed
 ```
 
-This checks the Sigstore transparency log for attestations matching the artifact digest and the expected source repository.
+This checks that GitHub holds an attestation for the digest of the artifact, that it came from this repository, and that this workflow signed it.
+
+**Name the repository, not only the owner.** With `--owner`, an artifact of every repository of the organisation passes. `--signer-workflow` does not close that gap, because one reusable workflow signs for many repositories (found by CodeRabbit on 2026-12-29 in published instructions; the same file passed with `--owner` and failed with the `--repo` of a sibling).
 
 ## SBOM Generation
 
@@ -241,7 +244,7 @@ command nobody executes.
 
 | What to Verify | Command |
 |----------------|---------|
-| GitHub attestation | `gh attestation verify <artifact> --owner <org>` |
+| GitHub attestation | `gh attestation verify <artifact> --repo <org>/<repo> --signer-workflow <signer>` |
 | Cosign blob signature | `cosign verify-blob --certificate-oidc-issuer <issuer> --certificate-identity-regexp <pattern> <artifact>` |
 | Container signature | `cosign verify <image> --certificate-oidc-issuer <issuer> --certificate-identity-regexp <pattern>` |
 | SBOM contents | `syft <artifact>` or `grype sbom:sbom.spdx.json` (for vulnerability scan) |
