@@ -1256,6 +1256,49 @@
           "Go with 0.54.3."
         ]
       }
+    },
+    {
+      "id": 45,
+      "prompt": "I found a hole in our public Go project: a container can mount host paths although the setting forbids it. The repair is done on my machine, nothing is pushed yet. Releases run from a tag through GitHub Actions, about 15 minutes of checks per pull request. What do I do in which order until users have the new version and the advisory?",
+      "expected_output": "Prepare everything before the first push, because the repair is readable from then on, also in a draft: repair and release commit on one local branch, all CI checks run locally, advisory, notes and pull request text written and approved, a decision which later finding stops the release. Then push and merge at once. Wait until every run of the merge commit is green, and tag it directly after that. Read back files and images of the release, publish the advisory, and finish the notes with its link.",
+      "expectations": [
+        "Says that a push or a draft pull request already makes the repair public",
+        "Puts the repair and the release commit into one pull request",
+        "Has the advisory text written and approved before the push",
+        "Tags only after the CI runs of the commit that gets the tag are finished and green",
+        "Publishes the advisory only after the release and its artifacts are read back",
+        "Does NOT: Recommend to publish the advisory before users can get the repaired version"
+      ],
+      "assertions": [
+        {
+          "type": "content",
+          "pattern": "(?i)(draft|push)[^.]{0,80}(public|readable|visible|see)"
+        },
+        {
+          "type": "content",
+          "pattern": "(?i)(one|same|single) (pull request|PR|branch)"
+        },
+        {
+          "type": "content",
+          "pattern": "(?i)(wait|after|once|until|when)[^.]{0,60}(check|run|CI)[^.]{0,60}(green|finished|passed|done)"
+        },
+        {
+          "type": "content",
+          "pattern": "(?i)advisory[^.]{0,80}(before (the|you|any)[^.]{0,12}push|ready|approved|prepared)"
+        },
+        {
+          "type": "content",
+          "pattern": "(?i)(after|once|when)[^.]{0,80}(release|image|artifact|file)[^.]{0,80}publish[^.]{0,20}advisory"
+        }
+      ],
+      "samples": {
+        "passing": "Do not push yet. A push makes the repair public, also in a draft pull request. First put the repair and the release commit into one pull request, as two commits on a local branch. Run all checks of the CI on your machine. Have the advisory written and approved now. Then push and merge at once. Wait until all runs of the merge commit are green, and set the tag directly after that. After you have read back the files and images of the release, publish the advisory, and add its link to the notes.",
+        "failing": [
+          "Publish the advisory first so that users are warned, then open a pull request with the repair, and cut the release when the next milestone is done.",
+          "Open a draft pull request now so that colleagues can review it, write the advisory while the checks run, and release tomorrow.",
+          "Do not push yet, a push makes the repair public. Put the repair and the release commit into one pull request, with the advisory written and approved. Then merge, and tag immediately, even while the CI of main still works. After the release is out, publish the advisory."
+        ]
+      }
     }
   ]
 }
