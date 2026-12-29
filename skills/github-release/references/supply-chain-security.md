@@ -104,7 +104,7 @@ The instructions a CI-appended "Verify your download" block emits must reflect t
 **A successful `gh attestation verify` is silent when stdout is not a terminal — read the exit code, and prove the check can fail.** Run from a script or a tool call it prints nothing at all on success (measured with gh 2.83 on a GitHub-issued SLSA attestation), so "no output" is indistinguishable from "the command did nothing". Gate on `$?`, and confirm the instrument once against a tampered copy: appending a single byte changes the digest, the attestation lookup answers `HTTP 404: Not Found (…/attestations/sha256:…)` and the exit code is 1. Without that negative control a verification claim only says the command ran.
 
 ```bash
-W=<org>/.github/.github/workflows/<signer>.yml   # omit --signer-workflow only when the repo's own workflow signed
+W=<org>/.github/.github/workflows/<signer>.yml   # the repo's own workflow signed: W=<org>/<repo>/.github/workflows/<signer>.yml
 gh attestation verify "$f" --repo "$R" --signer-workflow "$W"; echo "rc=$?"          # expect rc=0, no output
 cp "$f" /tmp/t.tar.gz && printf x >> /tmp/t.tar.gz
 gh attestation verify /tmp/t.tar.gz --repo "$R" --signer-workflow "$W"; echo "rc=$?" # expect 404, rc=1
@@ -141,10 +141,14 @@ GitHub's native attestation system using `actions/attest@v4`:
 ### Verification
 
 ```bash
-gh attestation verify artifact.tar.gz --owner org-name
+gh attestation verify artifact.tar.gz --repo org-name/repo-name \
+  --signer-workflow org-name/.github/.github/workflows/release.yml
+# signed by a workflow of the repository itself: org-name/repo-name/.github/workflows/release.yml
 ```
 
-This checks the Sigstore transparency log for attestations matching the artifact digest and the expected source repository.
+This checks that GitHub holds an attestation for the digest of the artifact, that it came from this repository, and that this workflow signed it.
+
+**Name the repository, not only the owner.** With `--owner`, an artifact of every repository of the organisation passes. `--signer-workflow` does not close that gap, because one reusable workflow signs for many repositories (found by CodeRabbit on 2026-12-29 in published instructions; the same file passed with `--owner` and failed with the `--repo` of a sibling).
 
 ## SBOM Generation
 
@@ -241,7 +245,7 @@ command nobody executes.
 
 | What to Verify | Command |
 |----------------|---------|
-| GitHub attestation | `gh attestation verify <artifact> --owner <org>` |
+| GitHub attestation | `gh attestation verify <artifact> --repo <org>/<repo> --signer-workflow <org>/<signer-repo>/.github/workflows/<file>.yml` |
 | Cosign blob signature | `cosign verify-blob --certificate-oidc-issuer <issuer> --certificate-identity-regexp <pattern> <artifact>` |
 | Container signature | `cosign verify <image> --certificate-oidc-issuer <issuer> --certificate-identity-regexp <pattern>` |
 | SBOM contents | `syft <artifact>` or `grype sbom:sbom.spdx.json` (for vulnerability scan) |
