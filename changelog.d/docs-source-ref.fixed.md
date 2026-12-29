@@ -1,1 +1,0 @@
-- The commands that verify a release name its tag with `--source-ref`. Without it, `gh attestation verify` accepts a genuine file of an older release under a newer file name.
