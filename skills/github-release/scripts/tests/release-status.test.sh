@@ -1068,20 +1068,20 @@ refute "TER: no release.yml is not waited for"          "not served yet" "$reg_o
 # shows as "not served by: TER" and no upload as ok.
 real_yq=$(command -v yq || true)
 ter_case() { # expected(upload|none) label body [no-yq]
-  local want="$1" label="$2"
+  local want="$1" label="$2" body="$3" arm="${4:-yq}"
   # The search path of the test may hold a yq or not, so each case fixes it. The
   # old file goes first: writing through a link would overwrite the real yq.
   rm -f "$later/bin/yq"
-  if [ "${4:-}" = "no-yq" ]; then
+  if [[ "$arm" = "no-yq" ]]; then
     printf '#!/usr/bin/env bash\nexit 1\n' >"$later/bin/yq"; chmod +x "$later/bin/yq"
-  elif [ -n "$real_yq" ]; then
+  elif [[ -n "$real_yq" ]]; then
     ln -s "$real_yq" "$later/bin/yq"
   else
     echo "skip - TER: $label (no yq here)"; return
   fi
-  registry_run --watch REG_AFTER=999999 WF_BODY="$3" RELEASE_STATUS_REGISTRY_TIMEOUT=0
+  registry_run --watch REG_AFTER=999999 WF_BODY="$body" RELEASE_STATUS_REGISTRY_TIMEOUT=0
   rm -f "$later/bin/yq"
-  if [ "$want" = upload ]; then
+  if [[ "$want" = upload ]]; then
     check "TER: $label" "not served by: TER" "$reg_out"
   else
     refute "TER: $label" "TER" "$reg_out"

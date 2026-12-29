@@ -450,7 +450,7 @@ reg_missing=""; pk_known=0; ter_declared=""
 publishes_to_ter() {
   local body json
   body=$(cat)
-  if json=$(yq -o=json '.' <<<"$body" 2>/dev/null) && [ -n "$json" ]; then
+  if json=$(yq -o=json '.' <<<"$body" 2>/dev/null) && [[ -n "$json" ]]; then
     jq -r '
       def uploads:
         (.uses // "") as $uses
