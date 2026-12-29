@@ -426,10 +426,17 @@ while IFS= read -r ref; do
     fi
 done < <(git for-each-ref --format='%(refname)' 'refs/tags/v*' 2>/dev/null)
 
+# A published tag stays as it is, so an old lightweight one would fail every
+# later release. Only the newest version tag fails.
+newest_tag=$(git -c versionsort.suffix=- for-each-ref --count=1 --sort=-v:refname --format='%(objecttype) %(refname:strip=2)' 'refs/tags/v[0-9]*' 2>/dev/null)
 if ((lightweight_tags == 0)); then
     check "PASS" "No lightweight version tags"
+elif [[ "$newest_tag" == "tag "* ]]; then
+    check "WARN" "No lightweight version tags" \
+        "${lightweight_tags} lightweight tag(s) found: published tags stay as they are, the newest one is annotated"
 else
-    check "FAIL" "No lightweight version tags" "${lightweight_tags} lightweight tag(s) found"
+    check "FAIL" "No lightweight version tags" \
+        "${lightweight_tags} lightweight tag(s) found, the newest version tag ${newest_tag#* } among them"
 fi
 
 # ---------------------------------------------------------------------------
