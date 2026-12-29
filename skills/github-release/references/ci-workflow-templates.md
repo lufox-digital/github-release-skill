@@ -70,7 +70,7 @@ Releases published before the organisation rename (2026-12-04) are signed with t
 set -o pipefail
 FILE=my-project-v1.2.3-source.tar.gz   # an archive; checksum and signature files can lack a build provenance
 gh attestation download "$FILE" --owner lufox-digital
-BUNDLE="sha256:$(sha256sum "$FILE" | cut -d' ' -f1).jsonl"   # the download wrote this file
+BUNDLE="sha256:$(sha256sum "$FILE" | cut -d' ' -f1).jsonl"   # the download wrote this file; on Windows the name has a dash in place of the colon
 TZ=UTC gh attestation verify "$FILE" \
   --bundle "$BUNDLE" --owner netresearch --format json \
   --signer-workflow netresearch/.github/.github/workflows/release-source-archive.yml \
