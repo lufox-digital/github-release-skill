@@ -1,0 +1,2 @@
+- `release-status.sh` no longer reports "missing on TER" for a repository whose `release.yml` names `TYPO3_TER_ACCESS_TOKEN` only in a comment or sets `skip-ter: true`. It also sees an upload with `secrets: inherit`. With `yq` installed, it judges each job of the workflow on its own.
+- `/release` keeps `skip-ter` for an extension that TER lists from Packagist, instead of a comment to drop it later.

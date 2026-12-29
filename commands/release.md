@@ -63,7 +63,11 @@ release branch:
   ```
 
   Set the reusable workflow's `skip-packagist` / `skip-ter` / `skip-docs`
-  inputs for every 404, with a comment to drop them once published.
+  inputs for every 404, with a comment to drop them once published. A 404 on TER
+  has one permanent case: TER refuses the key of a package that was on Packagist
+  first, and lists the package by itself. Read
+  `https://extensions.typo3.org/package/vendor/package` with curl; if its title
+  starts with "Composer package", keep `skip-ter` and say so in the comment.
 - **TER preflight hard-fails without a token**: the netresearch
   `release-typo3-extension.yml` orchestrator exits with an error when
   `skip-ter` is false and `TYPO3_TER_ACCESS_TOKEN` resolves empty. Before

@@ -442,6 +442,34 @@ fi
 
 # --- phase 6: do the registries actually serve it? ---------------------------
 reg_missing=""; pk_known=0; ter_declared=""
+# Reads a release workflow on stdin, prints 1 when a job of it uploads to TER, else
+# 0. With yq, each job counts on its own: `skip-ter: true` switches the upload of
+# release-typo3-extension.yml off, also with the secret passed, and `if: false` the
+# whole job. Without yq, the lines are read without comments and names. That can
+# miss an upload only when one job sets skip-ter and another gets the secret.
+publishes_to_ter() {
+  local body json
+  body=$(cat)
+  if json=$(yq -o=json '.' <<<"$body" 2>/dev/null) && [[ -n "$json" ]]; then
+    jq -r '
+      def uploads:
+        (.uses // "") as $uses
+        | if .if == false then false
+          elif ($uses | test("/release-typo3-extension\\.ya?ml")) then (.with["skip-ter"] | tostring) != "true"
+          else ($uses | test("/publish-to-ter\\.ya?ml"))
+            or any(.steps[]?; (.run // "") | test("^[^#\\n]*ter:publish"))
+            or (tostring | contains("TYPO3_TER_ACCESS_TOKEN"))
+          end;
+      if any(.jobs[]?; uploads) or ((.env // {}) | tostring | contains("TYPO3_TER_ACCESS_TOKEN"))
+      then 1 else 0 end' <<<"$json" 2>/dev/null || echo 0
+  else
+    body=$(sed -E -e 's/(^|[[:space:]])#.*//' -e '/^[[:space:]-]*name:/d' <<<"$body")
+    if grep -qE '/publish-to-ter\.ya?ml|ter:publish' <<<"$body"; then echo 1
+    elif grep -qE "skip-ter:[[:space:]]*[\"']?true" <<<"$body"; then echo 0
+    elif grep -qE 'TYPO3_TER_ACCESS_TOKEN|/release-typo3-extension\.ya?ml' <<<"$body"; then echo 1
+    else echo 0; fi
+  fi
+}
 read_registries() {
   reg_missing=""
   # "Packagist does not know this package" is not the same as "this version has
@@ -461,10 +489,11 @@ read_registries() {
     fi
   fi
   # Only assert TER when the release workflow actually publishes there --
-  # an extension key in composer.json alone is not a claim that it does.
+  # an extension key in composer.json alone is not a claim that it does, and
+  # neither is a comment that names the secret, such as a job commented out.
   if [ -z "$ter_declared" ]; then
     if wf_file=$(gh api "repos/$REPO/contents/.github/workflows/release.yml" --jq .content 2>&1); then
-      ter_declared=$(printf '%s' "$wf_file" | base64 -d 2>/dev/null | grep -c 'TYPO3_TER_ACCESS_TOKEN' || true)
+      ter_declared=$(printf '%s' "$wf_file" | base64 -d 2>/dev/null | publishes_to_ter)
     elif [ "$WATCH" = 1 ] && [ -n "$extkey" ] && ! grep -q 'HTTP 404' <<<"$wf_file"; then
       # Whether it publishes to TER is unknown: ask again.
       reg_missing="$reg_missing TER"

@@ -243,7 +243,9 @@ gh repo list <org> --limit 300 --no-archived --json name --jq '.[].name' \
 
 A row whose release (minus a `v`) is newer than the TER version is
 either a failed publish or a release without a TER job; the release
-run's `Publish to TER` job says which. Old gaps on unmaintained
+run's `Publish to TER` job says which. A row with `-` for TER can also be
+an extension that TER lists from Packagist, see
+[A key that a Packagist package already uses](#a-key-that-a-packagist-package-already-uses-cannot-be-registered). Old gaps on unmaintained
 extensions are noise — sort by release date. *Found 2026-10-05:
 `nr_temporal_cache` 1.0.1 released, TER still on 1.0.0, see below.*
 
@@ -274,9 +276,51 @@ this skill that query it are not fooled; the trap is the plain
 so it takes `current_version` only when it is an object: indexing the
 empty array with `.number` makes jq exit 5 with "Cannot index array".
 
+"Not published" can also be an extension that TER lists from Packagist,
+see the next section.
+
 Do not build the repository URL from the extension key either: TER's
 `meta.repository_url` names it (key `contexts`, repository
 `t3x-contexts`).
+
+### A key that a Packagist package already uses cannot be registered
+
+TER refuses `ter:register` for the extension key of a package that was on
+Packagist first, also when both belong to the same owner:
+
+```
+An extension with the key 'nr_landingpage' already exists
+```
+
+The rule is in the [FAQ of TER](https://extensions.typo3.org/faq), section
+"Can not register an extension key of an existing Packagist package". There is
+nothing to repair, and no upload is needed: TER lists such an extension from
+Packagist by itself, at
+`https://extensions.typo3.org/package/<vendor>/<package>`. An upload would add
+only the installation without Composer. The page can lack versions: of 51
+versions of `nr_landingpage` on Packagist it showed 36, the newest included
+(measured 2026-12-29, cause unknown). So read the version on the page after a
+release, and do not promise it before.
+
+Look at that page before you propose to register a key. The checks by
+extension key miss it: for `nr_landingpage`, both
+`/api/v1/extension/<key>` and `/extension/<key>` answered 404 while the
+package page answered 200 (measured 2026-12-29). Read the page with the
+default user agent of curl: with the name of a browser, TER answers 200 with
+the page of its bot check. So the status alone proves nothing, and the title
+decides:
+
+```bash
+url="https://extensions.typo3.org/package/<vendor>/<package>"
+if ! page=$(curl -sS -w '\nHTTP %{http_code}\n' "$url"); then echo "unknown: request failed"
+elif grep -q "<title>Composer package" <<<"$page"; then echo "listed from Packagist"
+elif grep -q '^HTTP 404$' <<<"$page"; then echo "not listed"
+else echo "unknown: bot check or another page, conclude nothing"; fi
+```
+
+An older refusal, "The user is not allowed to access this extension", has a
+different cause: the access token is limited to a list of extensions, and such
+a token cannot register a new key.
 
 ## `release: published` Never Fires When CI Created the Release
 
