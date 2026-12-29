@@ -14,6 +14,21 @@ their notes were not backfilled here rather than reconstructed after the fact.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-29
+
+### Added
+
+- `references/release-process.md`: the order of work for a release that repairs a vulnerability that is not
+  public yet
+
+### Fixed
+
+- The commands that verify a release name its tag with `--source-ref`. Without it, `gh attestation verify` accepts a genuine file of an older release under a newer file name.
+- `check-release-workflow.sh` reads the workflow text without a pipe into `grep -q`. Under `pipefail` such a pipe can fail although the text matches, and the check then reported an existing entry as missing. `release-status.sh` compares the older version directly.
+- `validate-pre-release.sh` warns about old lightweight version tags and fails only when the newest version
+  tag is lightweight. A published tag cannot be changed, so a repository with old ones failed the check
+  before every release
+
 ## [1.8.0] - 2026-12-26
 
 ### Added
@@ -394,7 +409,8 @@ their notes were not backfilled here rather than reconstructed after the fact.
   ([#92](https://github.com/lufox-digital/github-release-skill/issues/92)).
 - The `netresearch/skill-repo-skill` pre-commit hook moves to v2.0.1.
 
-[Unreleased]: https://github.com/lufox-digital/github-release-skill/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/lufox-digital/github-release-skill/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.5...v1.8.0
 [1.7.5]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.4...v1.7.5
 [1.7.4]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.3...v1.7.4
