@@ -1043,7 +1043,7 @@ cat >"$later/bin/gh-contents" <<'STUB'
 d=$(dirname "$0")
 n=$(( $(cat "$d/wf" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$d/wf"
 if [ "$n" -le "${WF_FAILS:-0}" ]; then echo "${WF_ERROR:-gh: Server Error (HTTP 502)}" >&2; exit 1; fi
-printf 'token: TYPO3_TER_ACCESS_TOKEN\n' | base64
+printf '%s\n' "${WF_BODY:-token: TYPO3_TER_ACCESS_TOKEN}" | base64
 STUB
 chmod +x "$later/bin/gh-contents"
 cat >"$later/bin/curl" <<'STUB'
@@ -1064,6 +1064,28 @@ registry_run --watch REG_AFTER=2 WF_FAILS=1 RELEASE_STATUS_REGISTRY_TIMEOUT=10
 check  "TER: an unread release.yml is asked again"      "lookups=2;" "lookups=$(cat "$later/bin/reg" 2>/dev/null);"
 registry_run --watch WF_FAILS=99 WF_ERROR="gh: Not Found (HTTP 404)" RELEASE_STATUS_REGISTRY_TIMEOUT=10
 refute "TER: no release.yml is not waited for"          "not served yet" "$reg_out"
+registry_run --watch REG_AFTER=999999 WF_BODY="  # disabled until TYPO3_TER_ACCESS_TOKEN is configured" RELEASE_STATUS_REGISTRY_TIMEOUT=0
+refute "TER: a secret named in a comment is no upload"  "TER" "$reg_out"
+check  "TER: a comment alone leaves nothing to wait for" "status=0;" "status=$reg_st;"
+# The upload is switched off although the secret is passed.
+registry_run --watch REG_AFTER=999999 WF_BODY="    uses: acme/ci/.github/workflows/release-typo3-extension.yml@main
+      skip-ter: true  # TER lists it from Packagist
+      token: TYPO3_TER_ACCESS_TOKEN" RELEASE_STATUS_REGISTRY_TIMEOUT=0
+refute "TER: skip-ter true is no upload"                "TER" "$reg_out"
+for wf in "      token: TYPO3_TER_ACCESS_TOKEN  # org secret" \
+  "    uses: acme/ci/.github/workflows/release-typo3-extension.yml@main
+    secrets: inherit" \
+  "    uses: acme/ci/.github/workflows/publish-to-ter.yml@main
+    secrets: inherit" \
+  "    uses: ./.github/workflows/publish-to-ter.yml
+    secrets: inherit" \
+  "      skip-ter: true
+      run: tailor ter:publish 1.17.0" \
+  "      skip-ter: false
+      token: TYPO3_TER_ACCESS_TOKEN"; do
+  registry_run --watch REG_AFTER=999999 WF_BODY="$wf" RELEASE_STATUS_REGISTRY_TIMEOUT=0
+  check  "TER: an upload counts: ${wf##* }"             "not served by: TER" "$reg_out"
+done
 
 # The guard is a case pattern over the value gh returned; a JSON error body
 # contains characters a tag cannot.

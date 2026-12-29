@@ -1,0 +1,1 @@
+- `references/typo3-ter-publishing.md` says that TER refuses to register the extension key of a package that was on Packagist first, that TER lists such an extension from Packagist by itself, and how to see that: the checks by extension key answer 404 for it.

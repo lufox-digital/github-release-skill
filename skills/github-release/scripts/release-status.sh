@@ -442,6 +442,18 @@ fi
 
 # --- phase 6: do the registries actually serve it? ---------------------------
 reg_missing=""; pk_known=0; ter_declared=""
+# Reads a release workflow on stdin, prints 1 when it uploads to TER, else 0. A
+# comment is no upload, wherever it stands in the line. `skip-ter: true` switches
+# the upload of release-typo3-extension.yml off, also with the secret passed. A
+# job switched off with `if: false` still counts as an upload.
+publishes_to_ter() {
+  local body
+  body=$(sed -E 's/(^|[[:space:]])#.*//')
+  if grep -qE '/publish-to-ter\.ya?ml|ter:publish' <<<"$body"; then echo 1
+  elif grep -qE "skip-ter:[[:space:]]*[\"']?true" <<<"$body"; then echo 0
+  elif grep -qE 'TYPO3_TER_ACCESS_TOKEN|/release-typo3-extension\.ya?ml' <<<"$body"; then echo 1
+  else echo 0; fi
+}
 read_registries() {
   reg_missing=""
   # "Packagist does not know this package" is not the same as "this version has
@@ -461,10 +473,11 @@ read_registries() {
     fi
   fi
   # Only assert TER when the release workflow actually publishes there --
-  # an extension key in composer.json alone is not a claim that it does.
+  # an extension key in composer.json alone is not a claim that it does, and
+  # neither is a comment that names the secret, such as a job commented out.
   if [ -z "$ter_declared" ]; then
     if wf_file=$(gh api "repos/$REPO/contents/.github/workflows/release.yml" --jq .content 2>&1); then
-      ter_declared=$(printf '%s' "$wf_file" | base64 -d 2>/dev/null | grep -c 'TYPO3_TER_ACCESS_TOKEN' || true)
+      ter_declared=$(printf '%s' "$wf_file" | base64 -d 2>/dev/null | publishes_to_ter)
     elif [ "$WATCH" = 1 ] && [ -n "$extkey" ] && ! grep -q 'HTTP 404' <<<"$wf_file"; then
       # Whether it publishes to TER is unknown: ask again.
       reg_missing="$reg_missing TER"
