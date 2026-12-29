@@ -194,7 +194,8 @@ else
     # A repository can keep its history in the release notes alone. A changelog
     # that the last release had, or that changelog.d/ feeds, must not be missing.
     changelog_source=""
-    last_tag=$(git describe --tags --abbrev=0 2>/dev/null || true)
+    last_tag=$(git describe --tags --abbrev=0 \
+        --match 'v[0-9]*.[0-9]*.[0-9]*' --match '[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)
     if [[ -d changelog.d ]]; then
         changelog_source="changelog.d/ feeds it"
     elif [[ -n "$last_tag" ]] && git cat-file -e "${last_tag}:./CHANGELOG.md" 2>/dev/null; then

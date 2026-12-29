@@ -67,6 +67,15 @@ in_repo lost commit -q -m remove
 check "a changelog that the last release had must not be missing" \
   "FAIL  CHANGELOG.md exists (file not found, but v1.0.0 has it)" "$(changelog_line lost --before-tag 1.1.0)"
 
+in_repo lost commit -q --allow-empty -m later
+in_repo lost tag -a checkpoint -m checkpoint
+check "a later tag that is no release does not hide the loss" \
+  "FAIL  CHANGELOG.md exists (file not found, but v1.0.0 has it)" "$(changelog_line lost --before-tag 1.1.0)"
+in_repo lost tag -a 1.0.1 -m 1.0.1 v1.0.0^{}
+in_repo lost tag -d v1.0.0 >/dev/null
+check "a release tag without a leading v counts" \
+  "FAIL  CHANGELOG.md exists (file not found, but 1.0.1 has it)" "$(changelog_line lost)"
+
 new_repo fragments
 mkdir "$work/fragments/changelog.d"
 check "changelog.d/ needs a changelog" \
