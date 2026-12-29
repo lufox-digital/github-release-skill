@@ -363,7 +363,7 @@ the body: in the narrative, or above the generated list in a skill repository, g
 vulnerable and in which versions, and an `@login` for everyone the advisory credits as finder or reporter and who
 has not declined. Where CI already appends a `## Security` block, put this there instead of adding a second
 heading. Where the body keeps PR bullets, also append `— reported by @login in GHSA-xxxx-xxxx-xxxx` to the bullet
-of the fixing PR. Publish the advisory right after the release edit: until then the GHSA link is a 404 for readers.
+of the fixing PR. Publish the advisory right after the release edit: until then the GHSA link is a 404 for readers. Where the repair was readable before the release, publish the advisory before the edit (*A Release That Repairs an Unpublished Vulnerability*).
 `release-notes-status.sh` reads the repository's published and draft advisories whose `patched_versions` hold the
 version (drafts only with admin or security-manager access, or as a collaborator on the advisory) and reports `ADVISORY NOT NAMED OR CREDITED` for a GHSA
 id or a credited login missing from the body (netresearch/security-audit-skill v2.11.14 shipped without either).
@@ -907,6 +907,65 @@ with the other seven fine — transient upstream trouble. Without the RC that wa
 indistinguishable from a broken pipeline. Re-running the failed jobs was enough,
 and because `Atomic publish` had been skipped, no release existed and the tag
 was still unspent.
+
+## A Release That Repairs an Unpublished Vulnerability
+
+The repair is readable from the first push on, also in a draft pull request. From
+then until the release is out, everybody can see the fault, and nobody can update.
+So everything except the push is ready before the push:
+
+1. **Commit locally.** Put the repair and the release commit (version, changelog) on
+   one branch, as two commits. One pull request then needs one round of checks
+   instead of two. Push nothing, and open no draft. Branch name, commit message and
+   pull request text say what changes, without a recipe for an attack.
+2. **Run every check of the CI locally** on the final commit, the slow ones
+   included (browser tests, integration tests). Finish your own review.
+3. **Write the advisory, the release notes and the pull request text to files**
+   outside of the repository. Whoever is responsible for the repository approves the
+   text of the advisory now, not after the push.
+4. **Decide now which later finding goes into this release:** one that shows that the
+   repair is incomplete or that it breaks something. Fix it in the same pull request
+   and go on at once, because the fault is already public. Every other finding goes
+   into the next release.
+5. **Look at the queue of the runners** (`gh run list --status queued` in the
+   repositories that share them). Push when it is empty.
+6. **Push and merge at once.** Wait until every run of the merge commit is green, and
+   tag it directly after that. All rules of Phase 3 stay.
+7. **Read back the release:** files, signatures, images or registry entry. An
+   advisory that names a version which nobody can get is worse than none.
+8. **Publish the advisory at once**, and write the notes with its link after that.
+   Phase 5 has the other order, because there the fault is still unknown while you
+   write. If the fault was reported through a private advisory, that draft exists
+   already: change it with `PATCH`, and create none. Otherwise create a draft from the
+   prepared file:
+
+   ```bash
+   # keys: summary, description, cwe_ids, cvss_vector_string,
+   #       credits [{login, type}],
+   #       vulnerabilities [{package {ecosystem, name}, vulnerable_version_range,
+   #                         patched_versions, vulnerable_functions}]
+   gh api -X POST repos/OWNER/REPO/security-advisories --input advisory.json --jq .ghsa_id
+   ```
+
+   Read the draft back and compare it with the approved file: texts, affected and
+   fixed versions, severity, credits. Stop here if something differs.
+
+   ```bash
+   gh api repos/OWNER/REPO/security-advisories/GHSA-ID --jq '{state, summary, description,
+     severity, cvss, cwe_ids, vulnerabilities, credits}'
+   ```
+
+   Then publish it, in a call of its own:
+
+   ```bash
+   gh api -X PATCH repos/OWNER/REPO/security-advisories/GHSA-ID -f state=published
+   ```
+
+   This requests no CVE number.
+
+For lufox-digital/ofelia 2.1.4, the repair was public for 39 minutes before the
+release. 19 of them came from a finding on a smaller repair in the same pull request,
+because step 4 was missing.
 
 ## When CI Fails
 
