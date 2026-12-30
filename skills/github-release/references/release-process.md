@@ -226,8 +226,17 @@ PREVIOUS_TAG=$(git describe --tags --abbrev=0)         # the last release tag
 git log --first-parent --pretty='%s' "$PREVIOUS_TAG"..HEAD   # everything the tag will ship
 ```
 
-Diff that list against the `[X.Y.Z]` CHANGELOG section and add every merged
-feature/fix that is missing (read the PR/ADR to describe it accurately). Do
+`validate-pre-release.sh --before-tag X.Y.Z` does this comparison: its item
+"Merged changes named in CHANGELOG.md" prints each merged feature and fix that the
+section does not name. It finds an entry by the number of the pull request, by the
+number of an issue that the change closes, or because the change itself touched
+`CHANGELOG.md` or `changelog.d/`. It warns and never fails, so read the list. It
+does not list dependency updates, documents and tools, and it sees no commit without
+a pull request number in its title. Never cut the output of `git log` at a number of
+lines (`| head -60`): on 2026-12-30 a release was described from such a list, and
+three changes that users see were missing.
+
+Add every merged feature/fix that is missing (read the PR/ADR to describe it accurately). Do
 not trust a CHANGELOG written when the release PR opened — main drifts past a
 staged release. If reconciling adds material, land it as a `docs(changelog)`
 PR and re-verify step 2 before tagging.

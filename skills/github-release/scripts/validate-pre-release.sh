@@ -154,9 +154,11 @@ if ((fragment_count > 0)); then
     check "WARN" "Changelog fragments collected" \
         "${fragment_count} fragment(s) in changelog.d/ — run the collect step in the release commit before renaming [Unreleased] (composer changelog:collect where composer.json defines it; roll-changelog.py CHANGELOG.md <version> from the skill-repo skill in a skill repository, which also renames it)"
 fi
-if [[ -n "$before_tag" && -f CHANGELOG.md ]]; then
-    # The release commit moved the entries out of [Unreleased].
-    section_lines=$(awk -v version="$before_tag" '
+
+# The lines of one section of CHANGELOG.md, without headings and blank lines.
+changelog_section() { # changelog_section <version, or Unreleased>
+    local title="$1"
+    awk -v version="$title" '
         /^#+ / {
             level = index($0, " ") - 1
             if (inside && level <= depth) exit
@@ -168,13 +170,73 @@ if [[ -n "$before_tag" && -f CHANGELOG.md ]]; then
             next
         }
         /^\[[^]]+\]:/ { next }  # link definitions of the file footer
-        inside && NF { lines++ }
-        END { print lines + 0 }' CHANGELOG.md)
+        inside && NF' CHANGELOG.md
+}
+
+# Content is no proof that every change has its entry. This item lists each
+# merged feature and fix that the section does not name. An entry can name the
+# pull request or an issue that it closes; a change that touches CHANGELOG.md or
+# a fragment brought its entry along. It warns only, because a change can have
+# an entry without a number, or need none.
+check_changes_named() { # check_changes_named <version, or Unreleased>
+    local version="$1" base section sha subject title messages number ref refs total=0
+    local unnamed=()
+    # Without its own tag, so that the comparison also works after the release.
+    base=$(git describe --tags --abbrev=0 --exclude "v$version" --exclude "$version" \
+        --match 'v[0-9]*.[0-9]*.[0-9]*' --match '[0-9]*.[0-9]*.[0-9]*' 2>/dev/null) || return 0
+    section=$(changelog_section "$version")
+    while IFS=$'\t' read -r sha subject; do
+        title="$subject"
+        if [[ "$subject" =~ ^Merge\ pull\ request\ \#([0-9]+)\  ]]; then
+            number="${BASH_REMATCH[1]}"
+            # awk reads to the end: git fails when the reader of a long text stops.
+            title=$(git log -1 --format=%b "$sha" | awk 'NF && !seen++')
+        elif [[ "$subject" =~ \ \(\#([0-9]+)\)$ ]]; then
+            number="${BASH_REMATCH[1]}"
+        else
+            continue
+        fi
+        messages=$(git log --format=%B "$sha^1..$sha" 2>/dev/null || true)
+        # Types that change nothing for a user, dependency updates and the
+        # release itself need no entry. A breaking change does, marked in the
+        # title ("refactor!:") or in a footer.
+        if ! grep -qE '^BREAKING[ -]CHANGE: ' <<<"$messages" && [[ "$title" =~ ^((build|chore|ci|docs|refactor|release|style|test)(\([^\)]*\))?:|[a-z]+\(deps[^\)]*\):) ]]; then
+            continue
+        fi
+        ((total++)) || true
+        if git diff --name-only "$sha^1" "$sha" 2>/dev/null \
+            | grep -xE 'CHANGELOG\.md|changelog\.d/.+\.md' | grep -vx 'changelog\.d/README\.md' >/dev/null; then
+            continue
+        fi
+        refs=$(grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?):? +(([a-z0-9._-]+/[a-z0-9._-]+)?#|https?://[^ ]+/issues/)[0-9]+' \
+            <<<"$messages" | grep -oE '[0-9]+$' || true)
+        for ref in "$number" $refs; do
+            if grep -qE "(#|/pull/|/issues/)${ref}([^0-9]|\$)" <<<"$section"; then
+                continue 2
+            fi
+        done
+        unnamed+=("#${number} ${title% (#"$number")}")
+    done < <(git log --first-parent --format='%H%x09%s' "$base..HEAD" 2>/dev/null)
+    ((total > 0)) || return 0
+    if ((${#unnamed[@]} == 0)); then
+        check "PASS" "Merged changes named in CHANGELOG.md [$version]" "${total} since ${base}"
+        return 0
+    fi
+    check "WARN" "Merged changes named in CHANGELOG.md [$version]" \
+        "${#unnamed[@]} of ${total} since ${base} have no entry, read each one and add what a user can notice"
+    printf '          %s\n' "${unnamed[@]}"
+}
+
+if [[ -n "$before_tag" && -f CHANGELOG.md ]]; then
+    # The release commit moved the entries out of [Unreleased].
+    section_lines=$(changelog_section "$before_tag" | wc -l)
+    section_lines=$((section_lines))  # wc pads the number on some systems
     if ((section_lines > 0)); then
         check "PASS" "CHANGELOG.md [${before_tag}] has content" "${section_lines} line(s)"
     else
         check "FAIL" "CHANGELOG.md [${before_tag}] has content" "section not found or empty"
     fi
+    check_changes_named "$before_tag"
 elif [[ -f CHANGELOG.md ]]; then
     if grep -qiE '^#+ *\[?Unreleased\]?' CHANGELOG.md; then
         # Check if there is content between [Unreleased] and the next heading
@@ -187,6 +249,7 @@ elif [[ -f CHANGELOG.md ]]; then
         else
             check "FAIL" "CHANGELOG.md [Unreleased] has content" "section is empty"
         fi
+        check_changes_named Unreleased
     else
         check "FAIL" "CHANGELOG.md [Unreleased] section" "section not found"
     fi
