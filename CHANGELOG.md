@@ -19,8 +19,10 @@ their notes were not backfilled here rather than reconstructed after the fact.
 ### Added
 
 - `references/typo3-ter-publishing.md` says that TER refuses to register the extension key of a package that was on Packagist first, that TER lists such an extension from Packagist by itself, and how to see that: the checks by extension key answer 404 for it.
-- `validate-pre-release.sh` prints each merged feature and fix since the last tag that
-  `CHANGELOG.md` does not name. Before, a section with any content passed.
+- `validate-pre-release.sh` lists merged pull requests with a feature or a fix since the last tag that
+  `CHANGELOG.md` does not name. Before, a section with any content passed. The list does not show a
+  commit without the number of a pull request, or a pull request that touches `CHANGELOG.md` or a
+  fragment.
 
 ### Fixed
 
