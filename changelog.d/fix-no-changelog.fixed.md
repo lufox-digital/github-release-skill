@@ -1,1 +1,0 @@
-- `validate-pre-release.sh` warns instead of failing in a repository that keeps no `CHANGELOG.md`. It still fails when the last release had the file, or when `changelog.d/` feeds it.

@@ -14,6 +14,20 @@ their notes were not backfilled here rather than reconstructed after the fact.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
+### Added
+
+- `references/typo3-ter-publishing.md` says that TER refuses to register the extension key of a package that was on Packagist first, that TER lists such an extension from Packagist by itself, and how to see that: the checks by extension key answer 404 for it.
+- `validate-pre-release.sh` prints each merged feature and fix since the last tag that
+  `CHANGELOG.md` does not name. Before, a section with any content passed.
+
+### Fixed
+
+- `release-status.sh` no longer reports "missing on TER" for a repository whose `release.yml` names `TYPO3_TER_ACCESS_TOKEN` only in a comment or sets `skip-ter: true`. It also sees an upload with `secrets: inherit`. With `yq` installed, it judges each job of the workflow on its own.
+- `/release` keeps `skip-ter` for an extension that TER lists from Packagist, instead of a comment to drop it later.
+- `validate-pre-release.sh` warns instead of failing in a repository that keeps no `CHANGELOG.md`. It still fails when the last release had the file, or when `changelog.d/` feeds it.
+
 ## [1.9.0] - 2026-12-29
 
 ### Added
@@ -409,7 +423,8 @@ their notes were not backfilled here rather than reconstructed after the fact.
   ([#92](https://github.com/lufox-digital/github-release-skill/issues/92)).
 - The `netresearch/skill-repo-skill` pre-commit hook moves to v2.0.1.
 
-[Unreleased]: https://github.com/lufox-digital/github-release-skill/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/lufox-digital/github-release-skill/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.5...v1.8.0
 [1.7.5]: https://github.com/lufox-digital/github-release-skill/compare/v1.7.4...v1.7.5
