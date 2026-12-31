@@ -125,9 +125,9 @@ rehearse() { # rehearse <base> <pull request number>...: prints the commit of th
   done
   printf '%s\n' "$sum"
 }
-git fetch origin
 # the numbers in the order in which you will merge them
-sum=$(rehearse origin/main 12 15 17) && git worktree add --detach ../rehearsal "$sum"
+git fetch origin && sum=$(rehearse origin/main 12 15 17) &&
+  git worktree add --detach ../rehearsal "$sum"
 ```
 
 It needs Git 2.38 or later and the default branch `main`; put another name in its
@@ -144,10 +144,20 @@ dependencies, for example with `composer install`: a new worktree has none. Then
    (its reference *Update From the Last Release*).
 2. **Collect the changelog** as in step 5 of the flow above and read the result as the
    text of the release: does each entry hold on this tree, also next to the others?
-3. **Compare the public signatures and the settings with that text.** Read
-   `git diff -W "$(git describe --tags --abbrev=0)" HEAD -- Classes Configuration ext_conf_template.txt`
-   (for another project type, put your source directories and the files that declare
-   settings in their place). Every removed or changed public class, method,
+3. **Compare the public signatures and the settings with that text.** Read the diff
+   since the last release:
+
+   ```bash
+   last=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' \
+     --match '[0-9]*.[0-9]*.[0-9]*' origin/main)
+   git diff -W "$last" HEAD -- Classes Configuration ext_conf_template.txt
+   ```
+
+   The tag comes from the default branch, because a branch of a pull request can carry
+   a tag of its own. Before the first release, `git describe` finds no tag: then use
+   `last=$(git hash-object -t tree /dev/null)`, the empty tree. For another project
+   type, put your source directories and the files that declare settings in the place
+   of the three paths. Every removed or changed public class, method,
    constructor and setting needs an entry that names it, and every entry under
    "Removed" has to fit the version number. Do not search the diff for
    `function` only: a constructor usually has one argument per line, so a new argument
