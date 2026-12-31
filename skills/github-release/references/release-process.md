@@ -181,6 +181,10 @@ it is only a trial. When a pull request gets a new commit, joins or leaves the r
 or when anything else is merged into the default branch, the rehearsal does not count
 any more: repeat it.
 
+In a repository that squash-merges, the rehearsal can differ from the release when two
+of the pull requests share a commit, because a squash merge does not keep that commit as
+a common base. There, only the rehearsal that you repeat after each merge counts.
+
 #### Issue Gate (Step 0) — Never tag over an untriaged known issue
 
 Before
