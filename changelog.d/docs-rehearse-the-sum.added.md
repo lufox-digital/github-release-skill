@@ -1,0 +1,1 @@
+- `references/release-process.md` describes a rehearsal before the first merge of a release: build the sum of the open pull requests in a local worktree, run the tests on it, compare its public signatures with the release text, and check that no new setting replaces what a site has set.

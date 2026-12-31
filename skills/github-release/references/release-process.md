@@ -31,7 +31,9 @@ grep -rln "on:" .github/workflows | xargs grep -ln "release:" ; grep -rn "gh rel
 ### Phase 1: Preparation
 
 ```
-0. Triage open issues from the current work stream (see "Issue gate" below)
+0. Triage open issues from the current work stream (see "Issue gate" below).
+   When the release waits for open pull requests, test their sum before you merge
+   the first one (see "Rehearse the sum of the pull requests before the first merge")
 1. Detect ecosystem (see ecosystem-detection.md)
 2. Determine next version number:
    - From conventional commits (feat → minor, fix → patch, BREAKING CHANGE → major);
@@ -97,6 +99,91 @@ grep -rln "on:" .github/workflows | xargs grep -ln "release:" ; grep -rn "gh rel
    since the last tag, as a draft until the update test of the typo3-testing
    skill has passed
 ```
+
+#### Rehearse the sum of the pull requests before the first merge
+
+A release that waits for several open pull requests ships their sum, and no pipeline
+has run on that sum: each one normally ran against its own base branch, without the
+other pull requests. So build the sum in a local worktree and test it before you merge
+the first pull request. Nothing of it is pushed. With only one open pull request whose
+branch contains the newest commit of the default branch, its own pipeline has tested
+the sum; steps 2 to 4 still apply to it.
+
+```bash
+rehearse() { # rehearse <base> <pull request number>...: prints the commit of the sum
+  local sum tree head pr
+  sum=$(git rev-parse --verify "$1^{commit}") || return 1
+  shift
+  for pr in "$@"; do
+    git fetch --quiet origin "pull/$pr/head" || return 1
+    head=$(git rev-parse FETCH_HEAD)
+    if ! tree=$(git merge-tree --write-tree "$sum" "$head"); then
+      printf 'conflict at #%s:\n%s\n' "$pr" "$tree" >&2
+      return 1
+    fi
+    sum=$(git commit-tree "$tree" -p "$sum" -p "$head" -m "rehearsal of #$pr") || return 1
+  done
+  printf '%s\n' "$sum"
+}
+# the numbers in the order in which you will merge them
+git fetch origin && sum=$(rehearse origin/main 12 15 17) &&
+  git worktree add --detach ../rehearsal "$sum"
+```
+
+It needs Git 2.38 or later. Both command blocks of this section assume the default
+branch `main`: put another name in its place in each of them.
+
+A conflict names the pull request that does not fit onto the ones before it. Rebase its
+branch onto the branch of the pull request that it conflicts with, merge it after that
+one, and build the sum again.
+
+In the worktree `../rehearsal`, first determine the next version (step 2 of the flow
+above), because the changelog and the signatures are checked against it. Install the
+dependencies, for example with `composer install`: a new worktree has none. Then:
+
+1. **Run the complete test suite**, and for a TYPO3 extension whose service arguments
+   changed since the last tag also the update test of the `typo3-testing` skill
+   (its reference *Update From the Last Release*).
+2. **Collect the changelog** as in step 5 of the flow above and read the result as the
+   text of the release: does each entry hold on this tree, also next to the others?
+3. **Compare the public signatures and the settings with that text.** Read the diff
+   since the last release:
+
+   ```bash
+   last=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' \
+     --match '[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' origin/main)
+   git diff -W "$last" HEAD -- Classes Configuration ext_conf_template.txt
+   ```
+
+   The tag comes from the default branch, because a branch of a pull request can carry
+   a tag of its own. `--exclude` leaves out release candidates. Before the first
+   release, `git describe` says that it finds no names or no tags. Then set
+   `last=$(git hash-object -t tree /dev/null)`, the empty tree, and run only the line
+   with `git diff` again. For another project type, put your source directories and the
+   files that declare settings in the place of the three paths.
+
+   Every removed or changed public class, method, constructor and setting needs an entry
+   that names it, and every entry under "Removed" has to fit the version number. Do not
+   search the diff for `function` only: a constructor usually has one argument per line,
+   so a new argument changes a line without that word. Case: an approved release text did
+   not name a changed constructor.
+4. **Check each new setting against an installation that is already configured.** An
+   update must not replace what a site has set on purpose. When a general setting for
+   the same matter exists, the default of the new one is the value of the general one,
+   and a fixed number applies only where the general one is not set. Case: a new time
+   limit with the default of 60 seconds would have cut requests for which a site had
+   set 300 seconds in the general setting.
+
+Fix each finding in the pull request that it belongs to. Then go back to the worktree
+in which you called `rehearse`, run `git worktree remove --force ../rehearsal` there,
+and build the sum again. Remove it the same way at the end; the collected changelog in
+it is only a trial. When a pull request gets a new commit, joins or leaves the release,
+or when anything else is merged into the default branch, the rehearsal does not count
+any more: repeat it.
+
+In a repository that squash-merges, the rehearsal can differ from the release when two
+of the pull requests share a commit, because a squash merge does not keep that commit as
+a common base. There, only the rehearsal that you repeat after each merge counts.
 
 #### Issue Gate (Step 0) — Never tag over an untriaged known issue
 
