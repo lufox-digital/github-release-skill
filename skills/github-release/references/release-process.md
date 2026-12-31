@@ -130,10 +130,12 @@ git fetch origin && sum=$(rehearse origin/main 12 15 17) &&
   git worktree add --detach ../rehearsal "$sum"
 ```
 
-It needs Git 2.38 or later and the default branch `main`; put another name in its
-place. A conflict names the pull request that does not fit onto the ones before it.
-Rebase its branch onto the branch of the pull request that it conflicts with, merge it
-after that one, and build the sum again.
+It needs Git 2.38 or later. Both command blocks of this section assume the default
+branch `main`: put another name in its place in each of them.
+
+A conflict names the pull request that does not fit onto the ones before it. Rebase its
+branch onto the branch of the pull request that it conflicts with, merge it after that
+one, and build the sum again.
 
 In the worktree `../rehearsal`, first determine the next version (step 2 of the flow
 above), because the changelog and the signatures are checked against it. Install the
@@ -149,20 +151,22 @@ dependencies, for example with `composer install`: a new worktree has none. Then
 
    ```bash
    last=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' \
-     --match '[0-9]*.[0-9]*.[0-9]*' origin/main)
+     --match '[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' origin/main)
    git diff -W "$last" HEAD -- Classes Configuration ext_conf_template.txt
    ```
 
    The tag comes from the default branch, because a branch of a pull request can carry
-   a tag of its own. Before the first release, `git describe` finds no tag: then use
-   `last=$(git hash-object -t tree /dev/null)`, the empty tree. For another project
-   type, put your source directories and the files that declare settings in the place
-   of the three paths. Every removed or changed public class, method,
-   constructor and setting needs an entry that names it, and every entry under
-   "Removed" has to fit the version number. Do not search the diff for
-   `function` only: a constructor usually has one argument per line, so a new argument
-   changes a line without that word. Case: an approved release text did not name a
-   changed constructor.
+   a tag of its own. `--exclude` leaves out release candidates. Before the first
+   release, `git describe` says that it finds no names or no tags. Then set
+   `last=$(git hash-object -t tree /dev/null)`, the empty tree, and run only the line
+   with `git diff` again. For another project type, put your source directories and the
+   files that declare settings in the place of the three paths.
+
+   Every removed or changed public class, method, constructor and setting needs an entry
+   that names it, and every entry under "Removed" has to fit the version number. Do not
+   search the diff for `function` only: a constructor usually has one argument per line,
+   so a new argument changes a line without that word. Case: an approved release text did
+   not name a changed constructor.
 4. **Check each new setting against an installation that is already configured.** An
    update must not replace what a site has set on purpose. When a general setting for
    the same matter exists, the default of the new one is the value of the general one,
