@@ -43,6 +43,8 @@ branch it compares with the newest release of that branch's major line.
 
 ## Release Flow
 
+Before you merge the first of several open pull requests for a release, build and test their sum, and compare its public signatures and new settings with the release text (`references/release-process.md`, *Rehearse the sum of the pull requests before the first merge*).
+
 1. **Detect ecosystem** — find the project type's version files (see `references/ecosystem-detection.md`)
 2. **Determine next version** — `scripts/suggest-version.sh` (git-cliff) or user input (major/minor/patch). On 0.x the middle number rises only for a breaking change and `feat` bumps the last number; `[Unreleased]`, the pending `changelog.d/` fragments and the API diff decide, and they outrank git-cliff's suggestion (`references/release-process.md`)
 3. **Bump version files** — every ecosystem-specific one, consistently
