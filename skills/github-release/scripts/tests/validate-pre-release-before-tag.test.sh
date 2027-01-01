@@ -62,6 +62,19 @@ files() { # files <version in composer.json> <version of the tag>
 check "version files of another version fail" 1 "$(files 1.14.0 1.15.0)"
 check "version files of this version pass" 0 "$(files 1.15.0 v1.15.0)"
 check "a pre-release may keep the plain number" 0 "$(files 1.15.0 1.15.0-rc.1)"
+
+# The merged version is ahead of its tag in every release: no warning then.
+ahead() { # ahead <version in composer.json> [script options]
+  printf '{"name":"o/r","version":"%s"}\n' "$1" >"$work/repo/composer.json"; shift
+  (cd "$work/repo" && env -i PATH="$work/bin:$PATH" HOME="$work" bash --noprofile --norc "$SCRIPT" "$@" 2>&1) \
+    | grep -c 'WARN  Version files ahead of latest tag'
+}
+git -C "$work/repo" -c user.name=t -c user.email=t@example.invalid tag -a -m x v1.14.0
+check "the version that gets the tag is not ahead" 0 "$(ahead 1.15.0 --before-tag 1.15.0)"
+check "nor is the plain number of a pre-release" 0 "$(ahead 1.15.0 --before-tag 1.15.0-rc.1)"
+check "another version is" 1 "$(ahead 1.16.0 --before-tag 1.15.0)"
+check "without the option it is, too" 1 "$(ahead 1.15.0)"
+git -C "$work/repo" tag -d v1.14.0 >/dev/null
 rm "$work/repo/composer.json"
 
 (cd "$work/repo" && bash --noprofile --norc "$SCRIPT" --before-tag >/dev/null 2>&1)
