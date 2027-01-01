@@ -18,13 +18,14 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t
 
 # tag_line <tag>... prints the line of the item. A name with a leading "=" is a
 # lightweight tag, any other an annotated one.
+options=()
 tag_line() {
   rm -rf "$work/repo" && git init -q -b main "$work/repo" && git -C "$work/repo" commit -q --allow-empty -m init
   local t
   for t in "$@"; do
     if [[ "$t" == =* ]]; then git -C "$work/repo" tag "${t#=}"; else git -C "$work/repo" tag -a "$t" -m "$t"; fi
   done
-  (cd "$work/repo" && bash --noprofile --norc "$SCRIPT" 2>/dev/null) | grep 'lightweight version tags'
+  (cd "$work/repo" && bash --noprofile --norc "$SCRIPT" ${options[@]+"${options[@]}"} 2>/dev/null) | grep 'lightweight'
 }
 
 check() { # check <name> <expected> <actual>
@@ -48,5 +49,13 @@ check "a prerelease is older than its version" \
   "  WARN  No lightweight version tags (1 lightweight tag(s) found: $old)" "$(tag_line '=v5.0.0-alpha4' v5.0.0)"
 check "a moving major tag is not the newest version" \
   "  WARN  No lightweight version tags (1 lightweight tag(s) found: $old)" "$(tag_line '=v2' v2.0.0)"
+
+# release-after-merge.sh stops at each warning, and nobody can repair an old tag.
+options=(--before-tag 9.0.0)
+check "before a tag, an old lightweight tag is information" \
+  "  ----  1 old lightweight tag(s): $old" "$(tag_line '=v1.8.0' v1.10.0)"
+check "before a tag, the newest lightweight tag still fails" \
+  "  FAIL  No lightweight version tags (1 lightweight tag(s) found, the newest version tag v1.10.0 among them)" \
+  "$(tag_line v1.9.0 '=v1.10.0')"
 
 exit "$fail"

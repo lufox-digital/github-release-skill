@@ -127,14 +127,18 @@ fi
 # version files ahead of the newest tag — the prepared release silently never
 # shipped (e.g. its tag-triggered workflow was cancelled). Surface it so the
 # releaser decides deliberately whether to tag it or roll it into the next
-# version.
+# version. With --before-tag and that version, this call is the decision.
 if ((${#versions[@]} > 0)); then
     # Highest file version, semver-sorted — when files are out of sync the
     # sync check above already FAILed; comparing the highest against the tag
     # still yields the correct "a prepared release was never tagged" signal.
     file_version=$(printf '%s\n' "${versions[@]}" | sort -uV | tail -1)
     latest_tag=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1)
-    if [[ -n "$latest_tag" && "v${file_version}" != "$latest_tag" ]]; then
+    being_tagged=0
+    if [[ -n "$before_tag" && ("${file_version#v}" == "$before_tag" || "${file_version#v}" == "${before_tag%%-*}") ]]; then
+        being_tagged=1
+    fi
+    if ((being_tagged == 0)) && [[ -n "$latest_tag" && "v${file_version}" != "$latest_tag" ]]; then
         if [[ "$(printf '%s\n' "${latest_tag#v}" "$file_version" | sort -V | tail -1)" == "$file_version" ]]; then
             check "WARN" "Version files ahead of latest tag" \
                 "files say ${file_version}, newest tag is ${latest_tag} — a prepared release was never tagged"
@@ -270,6 +274,9 @@ else
     fi
     if [[ -n "$changelog_source" ]]; then
         check "FAIL" "CHANGELOG.md exists" "file not found, but ${changelog_source}"
+    elif [[ -n "$before_tag" && -n "$last_tag" ]]; then
+        # The last release had none either, so there is nothing to decide.
+        echo "  ----  No CHANGELOG.md, as in ${last_tag}: this repository keeps no changelog"
     else
         check "WARN" "CHANGELOG.md exists" "file not found: this repository keeps no changelog"
     fi
@@ -538,6 +545,10 @@ done < <(git for-each-ref --format='%(refname)' 'refs/tags/v*' 2>/dev/null)
 newest_tag=$(git -c versionsort.suffix=- for-each-ref --count=1 --sort=-v:refname --format='%(objecttype) %(refname:strip=2)' 'refs/tags/v[0-9]*' 2>/dev/null)
 if ((lightweight_tags == 0)); then
     check "PASS" "No lightweight version tags"
+elif [[ "$newest_tag" == "tag "* && -n "$before_tag" ]]; then
+    # Nobody can repair it before this tag, and release-after-merge.sh stops at
+    # each warning.
+    echo "  ----  ${lightweight_tags} old lightweight tag(s): published tags stay as they are, the newest one is annotated"
 elif [[ "$newest_tag" == "tag "* ]]; then
     check "WARN" "No lightweight version tags" \
         "${lightweight_tags} lightweight tag(s) found: published tags stay as they are, the newest one is annotated"

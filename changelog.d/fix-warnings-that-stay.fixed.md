@@ -1,0 +1,1 @@
+- `validate-pre-release.sh --before-tag X.Y.Z` no longer warns that the version files are ahead of the newest tag when they state that version, and names an old lightweight tag, or a changelog that the last release did not have either, without a warning. They stopped `release-after-merge.sh` in every release.

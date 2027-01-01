@@ -54,8 +54,10 @@ new_repo never
 check "no changelog and no release is a warning" "$none" "$(changelog_line never)"
 in_repo never tag -a v1.0.0 -m v1.0.0
 check "no changelog in the last release is a warning" "$none" "$(changelog_line never)"
-check "no changelog in the last release is a warning before the tag" "$none" \
-  "$(changelog_line never --before-tag 1.1.0)"
+check "no changelog in the last release is information before the tag" \
+  "----  No CHANGELOG.md, as in v1.0.0: this repository keeps no changelog" "$(changelog_line never --before-tag 1.1.0)"
+new_repo first
+check "no changelog before the first tag is still a warning" "$none" "$(changelog_line first --before-tag 1.0.0)"
 
 new_repo lost
 printf '# Changelog\n' >"$work/lost/CHANGELOG.md"
