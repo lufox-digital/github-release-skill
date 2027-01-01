@@ -105,6 +105,10 @@ else
     unique_versions=$(printf '%s\n' "${versions[@]}" | sort -u | wc -l)
     if ((unique_versions == 1)); then
         check "PASS" "Version files in sync" "${versions[0]} across ${#versions[@]} file(s)"
+        # A pre-release keeps the plain number in files that allow no suffix.
+        if [[ -n "$before_tag" && "${versions[0]#v}" != "$before_tag" && "${versions[0]#v}" != "${before_tag%%-*}" ]]; then
+            check "FAIL" "Version files state the version of the tag" "they say ${versions[0]}, the tag will be $before_tag"
+        fi
     else
         detail=$(printf '%s, ' "${version_files[@]}")
         check "FAIL" "Version files in sync" "mismatch: ${detail%, }"
@@ -487,6 +491,32 @@ if [[ -f .github/workflows/release.yml ]]; then
 else
     check "FAIL" "Release workflow exists" ".github/workflows/release.yml not found"
     check "FAIL" "Release workflow permissions" "no workflow file"
+fi
+
+# ---------------------------------------------------------------------------
+# 6b. The version ranges that the texts name
+# ---------------------------------------------------------------------------
+# README.md of an extension said "<0.56" beside a composer.json that allowed
+# 0.56. Readers install by the README.
+if [[ -f composer.json ]]; then
+    echo ""
+    echo "Dependencies:"
+    ranges_rc=0
+    ranges=$(python3 -I "${SCRIPT_DIR}/check-dependency-ranges.py" 2>&1) || ranges_rc=$?
+    # The last line counts; a difference stands on a line of its own before it.
+    ranges_count="${ranges##*$'\n'}"
+    if ((ranges_rc == 0)) && [[ "$ranges_count" == "0 range"* ]]; then
+        echo "  ----  No version range behind the name of a dependency in README.md and Documentation/, nothing compared"
+    elif ((ranges_rc == 0)); then
+        check "PASS" "Version ranges in README.md and Documentation/" "$ranges_count"
+    elif ((ranges_rc == 1)) && [[ "$ranges_count" == *"difference(s)" ]]; then
+        check "FAIL" "Version ranges in README.md and Documentation/" \
+            "$ranges_count: correct the text, or mark an old range that is meant with the comment \"dependency-range: ignore\""
+        ranges="${ranges%$'\n'*}"
+        printf '          %s\n' "${ranges//$'\n'/$'\n'          }"
+    else
+        check "WARN" "Version ranges in README.md and Documentation/" "not compared: ${ranges_count:-python3 is missing}"
+    fi
 fi
 
 # ---------------------------------------------------------------------------
