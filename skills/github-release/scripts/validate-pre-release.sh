@@ -274,6 +274,9 @@ else
     fi
     if [[ -n "$changelog_source" ]]; then
         check "FAIL" "CHANGELOG.md exists" "file not found, but ${changelog_source}"
+    elif [[ -n "$before_tag" && -n "$last_tag" ]]; then
+        # The last release had none either, so there is nothing to decide.
+        echo "  ----  No CHANGELOG.md, as in ${last_tag}: this repository keeps no changelog"
     else
         check "WARN" "CHANGELOG.md exists" "file not found: this repository keeps no changelog"
     fi
