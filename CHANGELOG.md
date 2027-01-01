@@ -14,6 +14,13 @@ their notes were not backfilled here rather than reconstructed after the fact.
 
 ## [Unreleased]
 
+## [1.11.0] - 2027-01-01
+
+### Added
+
+- `release-after-merge.sh` takes a release from the merged pull request to the published release in one call: it waits for the merge and the checks, validates, signs and pushes the tag, waits for the workflow, puts your text in front of its blocks, and checks the registries. With `--install` and `--typo3 X.Y` it installs the released package and starts a new TYPO3 with it. It stops at the first difference and at every warning that nobody accepted, and `--dry-run` changes nothing. `validate-pre-release.sh --before-tag X.Y.Z` now also fails when the version files state another version.
+- `validate-pre-release.sh` compares a version range that stands directly behind the name of a Composer dependency in `README.md` or `Documentation/` with `composer.json` and `ext_emconf.php`, and fails when it fits neither. PHP and the packages of TYPO3 are not checked. The comment `dependency-range: ignore` leaves out an old range that is meant.
+
 ## [1.10.1] - 2026-12-31
 
 ### Added
@@ -431,7 +438,8 @@ their notes were not backfilled here rather than reconstructed after the fact.
   ([#92](https://github.com/lufox-digital/github-release-skill/issues/92)).
 - The `netresearch/skill-repo-skill` pre-commit hook moves to v2.0.1.
 
-[Unreleased]: https://github.com/lufox-digital/github-release-skill/compare/v1.10.1...HEAD
+[Unreleased]: https://github.com/lufox-digital/github-release-skill/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.10.1...v1.11.0
 [1.10.1]: https://github.com/lufox-digital/github-release-skill/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/lufox-digital/github-release-skill/compare/v1.8.0...v1.9.0
