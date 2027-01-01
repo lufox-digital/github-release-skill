@@ -72,6 +72,16 @@ gh release create vX.Y.Z --title "vX.Y.Z" --verify-tag --notes-file <notes>
 
 Steps 8 and 9 collapse into that second command: it publishes and carries the notes, so there is no CI-generated body to overhaul afterwards. Everything downstream — provenance, SBOM, registry publish — hangs off the `release: published` it fires, so verify it landed rather than assuming: `gh attestation verify <asset> --repo owner/repo --source-ref refs/tags/vX.Y.Z` for the archive (plus `--signer-workflow` with the workflow that signed it, see `references/supply-chain-security.md`), `cosign verify` for an image. For a repository that states its version nowhere, `scripts/release-status.sh` takes the version from the latest release.
 
+### Steps 6 to 9 in one call
+
+When the user ordered the release and the text of step 9 is ready, `scripts/release-after-merge.sh -R owner/repo --pr N --version X.Y.Z --notes FILE` does steps 6 to 9. It stops at the first difference and names the step.
+
+1. When the release pull request has merged, run it with `--dry-run`, which changes nothing. Read each `WARN` that stops it. Repair what a user would miss, accept the rest with `--accept-warnings N`, and repeat the dry run until it says what it would sign.
+2. Check the tagger that this last dry run names. It comes from the global Git configuration, not from your checkout.
+3. Run it with the same options without `--dry-run`, in the background: most repositories need more than ten minutes. It signs and pushes the tag, waits for the workflow, puts FILE in front of the blocks that the workflow wrote, and ends when `release-status.sh` finds nothing open. For a Composer package, add `--install VENDOR/PACKAGE`, and for a TYPO3 extension also `--typo3 X.Y` once per supported version: it then starts a new TYPO3 with the released extension in a container.
+
+After a stop, remove the reason and run the same command again. It replaces only the generated list of changes: once FILE is published, correct the published text by hand and leave out `--notes`. When the repair was a commit, give the number of the pull request that brought it in: it has to be the last one merged, with the version in its title. That works before the tag is pushed (steps 1 to 5 of the script). After that, the repair needs a new version. Leave out `--notes` for a skill repository, which keeps the generated text, and add the issue reporters and the GHSA of a security release by hand, as step 9 says. Do the steps by hand when no workflow publishes the release, when the tags have no `v`, or when a later commit is on the default branch.
+
 ## Commands
 
 - `/release` — full release flow (detect, bump, PR, tag)

@@ -53,6 +53,17 @@ check "a pre-release section does not stand in for the version" \
 check "a heading without brackets is read" \
   "PASS  CHANGELOG.md [1.15.0] has content" "$(changelog $'## v1.15.0\n\n- A fix.\n' --before-tag 1.15.0)"
 
+# The version files have to state the version of the tag.
+files() { # files <version in composer.json> <version of the tag>
+  printf '{"name":"o/r","version":"%s"}\n' "$1" >"$work/repo/composer.json"
+  (cd "$work/repo" && env -i PATH="$work/bin:$PATH" HOME="$work" bash --noprofile --norc "$SCRIPT" --before-tag "$2" 2>&1) \
+    | grep -c 'FAIL  Version files state the version of the tag'
+}
+check "version files of another version fail" 1 "$(files 1.14.0 1.15.0)"
+check "version files of this version pass" 0 "$(files 1.15.0 v1.15.0)"
+check "a pre-release may keep the plain number" 0 "$(files 1.15.0 1.15.0-rc.1)"
+rm "$work/repo/composer.json"
+
 (cd "$work/repo" && bash --noprofile --norc "$SCRIPT" --before-tag >/dev/null 2>&1)
 check "the option without a version is refused" 2 "$?"
 

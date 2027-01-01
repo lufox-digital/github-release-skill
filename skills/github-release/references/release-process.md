@@ -218,6 +218,17 @@ auto-merge without a per-release go. (Staging counts: a bumped, auto-merged
 release PR is a release the user did not ask for. "Did you release? I wasn't
 asking for a release." is the failure this prevents.)
 
+#### The version ranges in README.md and the manual
+
+Readers install by the README. `validate-pre-release.sh` therefore compares a range that
+stands directly behind the name of a dependency in `README.md` or `Documentation/` with
+`composer.json` and `ext_emconf.php`, and fails when they differ. Correct the text. When a text
+names an old range on purpose, put the comment `dependency-range: ignore` on the same line, or
+alone on the line above. In a table, put it into a cell, because a line between two rows ends
+the table. The item does not read PHP, TYPO3, a range in another table column or on the next
+line, plain numbers ("since 0.40"), decision records, and pages about changes or upgrades. So
+read those yourself when a range changed.
+
 #### A release is a milestone — batch related changes into one
 
 A release is a verified milestone, not a reflex after every merged commit.
@@ -259,6 +270,11 @@ After the PR is merged into main:
    git tag -s vX.Y.Z -m "vX.Y.Z"          # tags main's HEAD
 4. git push origin vX.Y.Z                 # release orchestrator picks it up
 ```
+
+`scripts/release-after-merge.sh` runs these steps and Phase 4 and 5 in one call, for
+the merge commit of the release pull request (SKILL.md, *Steps 6 to 9 in one call*).
+Do them by hand under the exception of this phase, where a later commit is on main, and in a
+repository without a workflow that publishes the release.
 
 **Wait for the runs of the commit you tag.** With `--before-tag` the item "CI
 checks passing" fails while a run of HEAD on its branch or in its merge queue is
