@@ -62,6 +62,15 @@ check "both alternatives of a list in a table are read" "1 1 1" "$(says '| acme/
 declare_range '^0.55 || ^0.56 || ^0.57'
 check "a list that lacks the newest alternative fails" "1 1 1" "$(says 'acme/big-thing ^0.55 || ^0.56')"
 check "one whole alternative passes" "0 1 0" "$(says 'acme/big-thing ^0.56')"
+declare_range '^1.0, ^1.5'
+check "a comma in composer.json means and" "1 1 1" "$(says 'acme/big-thing ^1.0')"
+check "the same range with its comma passes" "0 1 0" "$(says 'acme/big-thing ^1.5')"
+declare_range '>=1.0 <1.2.99'
+check "an upper bound of composer.json is not rounded" "1 1 1" "$(says 'acme/big-thing >=1.0 <1.3')"
+check "the same upper bound passes" "0 1 0" "$(says 'acme/big-thing >=1.0 <1.2.99')"
+declare_range '=1.2'
+check "one exact version is no range" "1 1 1" "$(says 'acme/big-thing >=1.2.0 <1.3')"
+check "the exact version passes" "0 1 0" "$(says 'acme/big-thing =1.2.0')"
 declare_range '^0.56@beta || dev-main'
 check "a branch and a stability flag do not switch the comparison off" "1 1 1" "$(says 'acme/big-thing ^0.53')"
 

@@ -81,6 +81,7 @@ while (($#)); do
         --accept-warnings) ACCEPTED="$2" ;;
         --typo3) [[ "$2" =~ ^[0-9]+\.[0-9]+$ ]] || usage_error "--typo3 needs X.Y, such as 14.3"
             TYPO3+=("$2") ;;
+        *) ;;
     esac
     shift 2
 done
@@ -212,7 +213,8 @@ if [[ -z "$tagged" ]]; then
     gh repo clone "$REPO" "$clone" -- --quiet --branch "$BASE" || stop "$REPO cannot be cloned"
     [[ "$(git -C "$clone" rev-parse HEAD)" == "$SHA" ]] || stop "the clone does not end at the merge commit"
     # A second tag in another form would be a second release for the registries.
-    newest=$(git -C "$clone" tag --list --sort=-creatordate 'v[0-9]*.[0-9]*.[0-9]*' '[0-9]*.[0-9]*.[0-9]*' | head -n 1)
+    newest=$(git -C "$clone" for-each-ref --count=1 --sort=-creatordate --format='%(refname:strip=2)' \
+        'refs/tags/v[0-9]*.[0-9]*.[0-9]*' 'refs/tags/[0-9]*.[0-9]*.[0-9]*')
     if [[ "$newest" == [0-9]* ]] || git -C "$clone" rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
         stop "$REPO tags without \"v\" (${newest:-$VERSION}), and this script only makes $TAG. Tag by hand"
     fi
@@ -296,9 +298,10 @@ if ! "$HERE/release-status.sh" -R "$REPO" --tag "$TAG" --watch >"$WORK/status"; 
     cat "$WORK/status" >&2
     stop "release-status.sh is not ok"
 fi
-# The release can be there although a later job of the workflow failed.
-if grep -E '^  workflow +: completed/' "$WORK/status" | grep -v 'completed/success' >&2; then
-    stop "the publishing workflow did not succeed. Read its run: a part of the release can be missing"
+# The release can be there although a later job of the workflow failed or still runs.
+if ! grep -E '^  workflow +: completed/success' "$WORK/status" >/dev/null; then
+    grep -E '^  workflow +:' "$WORK/status" >&2 || true
+    stop "the publishing workflow is not known to have succeeded. Read its run: a part of the release can be missing"
 fi
 say "8 release-status.sh: ok"
 

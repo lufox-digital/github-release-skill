@@ -83,16 +83,23 @@ def term(text: str) -> Interval | None:
         return (after(numbers) if strict else full(numbers)), None
     if text.startswith("<"):
         return (0, 0, 0), after(numbers) if text.startswith("<=") else full(numbers)
-    return full(numbers), after(numbers)
+    if re.search(r"\.[*x]", text):
+        return full(numbers), after(numbers)
+    # One exact version, "1.2" means 1.2.0.
+    return full(numbers), after(full(numbers))
 
 
-def parse(text: str) -> list[Interval]:
-    """A range as its alternatives. One that is no version, such as a branch, is left out."""
+def parse(text: str, prose: bool = False) -> list[Interval]:
+    """A range as its alternatives. One that is no version, such as a branch, is left out.
+
+    In a sentence, a list of "^" or "~" ranges names alternatives, also with a comma or
+    a word between them. To Composer, a comma means "and".
+    """
     found: list[Interval] = []
-    # A list of "^" or "~" ranges names alternatives, also with a comma or a word.
-    text = re.sub(
-        r"(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)(?=[\^~])", " || ", text
-    )
+    # One space each: the patterns below slow down on long runs of spaces.
+    text = " ".join(text.split())
+    if prose:
+        text = re.sub(r"(?: ?, ?(?:(?:and|or) )?| (?:and|or) )(?=[\^~])", " || ", text)
     for alternative in re.split(r"\s*\|\|?\s*", re.sub(r"@\w+", "", text).strip()):
         low: Version = (0, 0, 0)
         high: Version | None = None
@@ -134,7 +141,6 @@ def rounded(high: Version | None) -> Version | None:
 def merge(ranges: list[Interval]) -> list[Interval]:
     merged: list[Interval] = []
     for low, high in sorted(ranges, key=lambda i: i[0]):
-        high = rounded(high)
         if merged and (merged[-1][1] is None or low <= merged[-1][1]):
             last = merged[-1][1]
             merged[-1] = (
@@ -225,7 +231,13 @@ def main() -> int:
         for page in pages()
     }
     for package, sources in declared.items():
-        known = [r for r in map(parse, sources.values()) if r]
+        known = []
+        for file, declaration in sources.items():
+            ranges = parse(declaration)
+            if ranges:
+                known.append(ranges)
+            if ranges and file == "ext_emconf.php":
+                known.append([(low, rounded(high)) for low, high in ranges])
         if not known:
             continue
         mention = re.compile(
@@ -239,7 +251,9 @@ def main() -> int:
                 ):
                     continue
                 for match in mention.finditer(line):
-                    said = parse(re.sub(r"(\d)\s*(?:\+|or \w+)", r"\1+", match[1]))
+                    said = parse(
+                        re.sub(r"(\d)\s*(?:\+|or \w+)", r"\1+", match[1]), prose=True
+                    )
                     compared += 1
                     coarse = re.search(r"\.[*x]", match[1]) is not None
                     if not any(

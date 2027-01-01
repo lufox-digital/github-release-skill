@@ -180,6 +180,8 @@ setup; bare_run --accept-warnings 2
 stopped "another number of warnings than the accepted one" 4 '1 warning(s) of validate-pre-release.sh, 2 accepted'
 setup; git -C "$S/origin.git" tag -a -m x 1.1.0 main~1; run
 stopped "a repository that tags without v" 4 'o/r tags without "v" (1.1.0)'
+setup; for i in $(seq 1 3000); do echo "create refs/tags/v0.$i.0 $SHA"; done | git -C "$S/origin.git" update-ref --stdin; run
+check "a repository with many tags: exit 0" 0 "$RC"
 setup; git -C "$S/origin.git" tag -a -m x 1.2.0 main; GIT_COMMITTER_DATE='2030-01-01T00:00:00Z' git -C "$S/origin.git" tag -a -m x v1.1.0 main~1; run
 stopped "the version is there without v" 4 'o/r tags without "v"'
 setup; run --install o/r --typo3 13.4 --typo3 14.3
@@ -210,10 +212,10 @@ setup; printf '## Changes\n\n## Software Bill of Materials (SBOM)\n\nsbom\n\n## 
 check "the block of the SBOM stays" "0 1" "$RC $(grep -c '^sbom' "$S/body")"
 setup; run --notes "$S/notes"; sed -i.bak 's/Text\./Text. Reported by @a./' "$S/body"; run --notes "$S/notes"
 check "a repair of the published text is not written over by the next call" "1 1" "$RC $(grep -c 'Reported by @a' "$S/body")"
-for state in completed/failure completed/cancelled; do
+for state in completed/failure completed/cancelled in_progress/- unknown none; do
   setup; echo "$state" >"$S/workflow"; run
   check "a workflow that ended with $state is no release: exit 1" 1 "$RC"
-  has "a workflow that ended with $state: reason" 'STOP at step 8: the publishing workflow did not succeed'
+  has "a workflow that ended with $state: reason" 'STOP at step 8: the publishing workflow is not known to have succeeded'
 done
 for block in '## Installation' '### Verify your download' '<!-- publication-status:start -->'; do
   setup; printf 'Text.\n\n%s\n' "$block" >"$S/notes"; run --notes "$S/notes"
